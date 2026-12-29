@@ -8,7 +8,7 @@ import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
 const PAGE_SIZE = 50;
 
-function find(accountId: number, name: string) {
+function find(accountId: string, name: string) {
 	try {
 		return getDatabase(accountId, name);
 	} catch (cause) {
@@ -57,12 +57,12 @@ export const actions = {
 	},
 	reissue: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);
-		const id = Number((await request.formData()).get('id'));
+		const id = String((await request.formData()).get('id'));
 		return attempt(() => ({ key: reissueKey(record.id, id) }));
 	},
 	revoke: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);
-		const id = Number((await request.formData()).get('id'));
+		const id = String((await request.formData()).get('id'));
 		return attempt(() => {
 			revokeKey(record.id, id);
 			return { revoked: true };
@@ -70,7 +70,7 @@ export const actions = {
 	},
 	disconnect: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);
-		const id = Number((await request.formData()).get('id'));
+		const id = String((await request.formData()).get('id'));
 		return attempt(() => {
 			revokeGrant(record.id, id);
 			return { disconnected: true };

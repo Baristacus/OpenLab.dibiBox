@@ -4,7 +4,7 @@ import { getClient, matchesRedirect } from './clients.ts';
 import { resourceUrl } from './index.ts';
 
 /** 허용 화면으로 온 요청. 되돌려 보낼 곳을 믿을 수 없으면 여기서 오류를 던진다. */
-export async function readAuthorization(url: URL, account: { id: number; name: string }, load?: (id: string) => Promise<unknown>) {
+export async function readAuthorization(url: URL, account: { id: string; name: string }, load?: (id: string) => Promise<unknown>) {
 	const q = url.searchParams;
 	const clientId = q.get('client_id') ?? '';
 	const redirectUri = q.get('redirect_uri') ?? '';

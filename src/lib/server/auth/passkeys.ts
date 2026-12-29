@@ -8,14 +8,14 @@ import {
 } from '@simplewebauthn/server';
 import { isIP } from 'node:net';
 import { AppError } from '../errors.ts';
-import { systemDb } from '../db/system.ts';
+import { newId, systemDb } from '../db/system.ts';
 import { randomToken } from '../keys/index.ts';
 import type { Account } from './index.ts';
 
 const CHALLENGE_MS = 5 * 60 * 1000;
 
 export interface Passkey {
-	id: number;
+	id: string;
 	name: string;
 	created_at: number;
 	last_used_at: number | null;
@@ -33,9 +33,9 @@ function assertSupported(url: URL) {
 }
 
 // 한 번 쓰고 버리는 값이라 메모리에 둔다. 서버를 다시 켜면 처음부터 다시 하면 된다.
-const challenges = new Map<string, { challenge: string; accountId: number | null; expires: number }>();
+const challenges = new Map<string, { challenge: string; accountId: string | null; expires: number }>();
 
-function remember(challenge: string, accountId: number | null) {
+function remember(challenge: string, accountId: string | null) {
 	const now = Date.now();
 	for (const [key, value] of challenges) if (value.expires < now) challenges.delete(key);
 	// 로그인 전에도 만들 수 있으므로 개수를 막는다. 넘으면 가장 오래된 것부터 버린다.
@@ -45,7 +45,7 @@ function remember(challenge: string, accountId: number | null) {
 	return token;
 }
 
-function consume(token: string | undefined, accountId: number | null) {
+function consume(token: string | undefined, accountId: string | null) {
 	const entry = challenges.get(token ?? '');
 	challenges.delete(token ?? '');
 	if (!entry || entry.expires < Date.now() || entry.accountId !== accountId)
@@ -53,7 +53,7 @@ function consume(token: string | undefined, accountId: number | null) {
 	return entry.challenge;
 }
 
-export function listPasskeys(accountId: number) {
+export function listPasskeys(accountId: string) {
 	return systemDb()
 		.query('SELECT id, name, created_at, last_used_at FROM passkeys WHERE account_id = $accountId ORDER BY id DESC')
 		.all({ accountId }) as Passkey[];
@@ -61,7 +61,7 @@ export function listPasskeys(accountId: number) {
 
 export const hasPasskey = () => systemDb().query('SELECT 1 FROM passkeys LIMIT 1').get() !== null;
 
-export function removePasskey(accountId: number, id: number) {
+export function removePasskey(accountId: string, id: string) {
 	const row = systemDb()
 		.query('DELETE FROM passkeys WHERE id = $id AND account_id = $accountId RETURNING id')
 		.get({ id, accountId });
@@ -107,10 +107,11 @@ export async function register(
 	const { credential } = result.registrationInfo;
 	systemDb()
 		.query(
-			`INSERT INTO passkeys (account_id, credential_id, public_key, counter, transports, name, created_at)
-			 VALUES ($accountId, $credentialId, $publicKey, $counter, $transports, $name, $now)`
+			`INSERT INTO passkeys (id, account_id, credential_id, public_key, counter, transports, name, created_at)
+			 VALUES ($id, $accountId, $credentialId, $publicKey, $counter, $transports, $name, $now)`
 		)
 		.run({
+			id: newId(),
 			accountId: account.id,
 			credentialId: credential.id,
 			publicKey: credential.publicKey,
@@ -142,8 +143,8 @@ export async function verifyPasskeyLogin(
 		)
 		.get({ id: String(response?.id) }) as
 		| {
-				id: number;
-				account_id: number;
+				id: string;
+				account_id: string;
 				account_name: string;
 				credential_id: string;
 				public_key: Uint8Array<ArrayBuffer>;

@@ -17,11 +17,11 @@ import {
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-passkey-'));
 const previous = process.env.DIBIBOX_DATA_DIR;
 const url = new URL('http://localhost:30100/');
-const account = { id: 1, name: 'tester' };
+const account = { id: '1', name: 'tester' };
 
 beforeAll(() => {
 	process.env.DIBIBOX_DATA_DIR = dir;
-	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES (1, 'tester', 'x', 0)");
+	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES ('1', 'tester', 'x', 0)");
 });
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
@@ -107,11 +107,11 @@ describe('passkeys', () => {
 	test('register, then log in', async () => {
 		const start = await registrationOptions(account, url);
 		await register(account, url, start.token, attestation(start.options.challenge), ' 노트북 ');
-		expect(listPasskeys(1).map((k) => k.name)).toEqual(['노트북']);
+		expect(listPasskeys('1').map((k) => k.name)).toEqual(['노트북']);
 
 		const login = await loginOptions(url);
 		expect(await verifyPasskeyLogin(url, login.token, assertion(login.options.challenge))).toEqual(account);
-		expect(listPasskeys(1)[0].last_used_at).not.toBeNull();
+		expect(listPasskeys('1')[0].last_used_at).not.toBeNull();
 	});
 
 	test('bad responses are refused', async () => {
@@ -136,7 +136,7 @@ describe('passkeys', () => {
 	});
 
 	test('a removed passkey no longer works', async () => {
-		removePasskey(1, listPasskeys(1)[0].id);
+		removePasskey('1', listPasskeys('1')[0].id);
 		const login = await loginOptions(url);
 		await expect(verifyPasskeyLogin(url, login.token, assertion(login.options.challenge, { counter: 9 }))).rejects.toThrow();
 	});

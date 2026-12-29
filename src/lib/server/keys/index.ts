@@ -1,12 +1,12 @@
 import { AppError } from '../errors.ts';
-import { systemDb } from '../db/system.ts';
+import { newId, systemDb } from '../db/system.ts';
 import type { DbRecord } from '../db/databases.ts';
 
 export type Permission = 'ro' | 'rw';
 
 export interface KeyRecord {
-	id: number;
-	database_id: number;
+	id: string;
+	database_id: string;
 	label: string;
 	key_prefix: string;
 	permission: Permission;
@@ -23,7 +23,7 @@ export function randomToken() {
 	return Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
 }
 
-export function listKeys(databaseId: number) {
+export function listKeys(databaseId: string) {
 	return systemDb()
 		.query(
 			`SELECT id, database_id, label, key_prefix, permission, created_at, last_used_at, revoked_at
@@ -33,7 +33,7 @@ export function listKeys(databaseId: number) {
 }
 
 /** 폐기하지 않은 키의 수. */
-export function countKeys(databaseId: number) {
+export function countKeys(databaseId: string) {
 	const row = systemDb()
 		.query('SELECT count(*) AS total FROM api_keys WHERE database_id = $databaseId AND revoked_at IS NULL')
 		.get({ databaseId }) as { total: number };
@@ -41,21 +41,21 @@ export function countKeys(databaseId: number) {
 }
 
 /** 원문은 여기서 한 번만 돌려주고, 저장은 해시로만 한다. */
-export function issueKey(databaseId: number, label: string, permission: Permission): string {
+export function issueKey(databaseId: string, label: string, permission: Permission): string {
 	const name = label.trim();
 	if (!name || name.length > 60) throw new AppError(400, 'INVALID_LABEL', '키 이름은 1~60자로 입력합니다.');
 	if (permission !== 'ro' && permission !== 'rw') throw new AppError(400, 'INVALID_PERMISSION', '권한을 고르세요.');
 	const key = `dbx_${permission}_${randomToken()}`;
 	systemDb()
 		.query(
-			`INSERT INTO api_keys (database_id, label, key_prefix, key_hash, permission, created_at)
-			 VALUES ($databaseId, $label, $prefix, $hash, $permission, $now)`
+			`INSERT INTO api_keys (id, database_id, label, key_prefix, key_hash, permission, created_at)
+			 VALUES ($id, $databaseId, $label, $prefix, $hash, $permission, $now)`
 		)
-		.run({ databaseId, label: name, prefix: key.slice(0, 12), hash: hashToken(key), permission, now: Date.now() });
+		.run({ id: newId(), databaseId, label: name, prefix: key.slice(0, 12), hash: hashToken(key), permission, now: Date.now() });
 	return key;
 }
 
-export function revokeKey(databaseId: number, keyId: number): KeyRecord {
+export function revokeKey(databaseId: string, keyId: string): KeyRecord {
 	const row = systemDb()
 		.query(
 			`UPDATE api_keys SET revoked_at = $now
@@ -66,7 +66,7 @@ export function revokeKey(databaseId: number, keyId: number): KeyRecord {
 	return row;
 }
 
-export function reissueKey(databaseId: number, keyId: number): string {
+export function reissueKey(databaseId: string, keyId: string): string {
 	return systemDb().transaction(() => {
 		const old = revokeKey(databaseId, keyId);
 		return issueKey(databaseId, old.label, old.permission);
@@ -87,7 +87,7 @@ export function authenticate(header: string | null, account: string, database: s
 			 WHERE k.key_hash = $hash AND k.revoked_at IS NULL AND a.name = $account AND d.name = $database`
 		)
 		.get({ hash: hashToken(token), account, database }) as
-		| (DbRecord & { key_id: number; permission: Permission })
+		| (DbRecord & { key_id: string; permission: Permission })
 		| null;
 	if (!row) throw denied;
 	systemDb().query('UPDATE api_keys SET last_used_at = $now WHERE id = $id').run({ now: Date.now(), id: row.key_id });

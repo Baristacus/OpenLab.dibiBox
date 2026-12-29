@@ -18,14 +18,14 @@ const resource = `${origin}/api/tester/main/mcp`;
 const redirectUri = 'http://127.0.0.1:5555/callback';
 const verifier = 'v'.repeat(64);
 const codeChallenge = new Bun.CryptoHasher('sha256').update(verifier).digest('base64url');
-const account = { id: 1, name: 'tester' };
+const account = { id: '1', name: 'tester' };
 let main: ReturnType<typeof createDatabase>;
 let clientId = '';
 
 // 다른 테스트 파일과 데이터 폴더를 나눠 쓰지 않도록 여기서 바꾸고 끝나면 되돌린다.
 beforeAll(async () => {
 	process.env.DIBIBOX_DATA_DIR = dir;
-	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES (1, 'tester', 'x', 0)");
+	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES ('1', 'tester', 'x', 0)");
 	main = createDatabase(account, 'main');
 	createDatabase(account, 'second');
 	const registered = await post('/oauth/register', JSON.stringify({ client_name: 'CLI', redirect_uris: [redirectUri] }));

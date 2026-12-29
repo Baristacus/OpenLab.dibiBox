@@ -8,7 +8,7 @@ export const load = ({ locals, url }) => ({
 
 export const actions = {
 	remove: async ({ request, locals }) => {
-		const id = Number((await request.formData()).get('id'));
+		const id = String((await request.formData()).get('id'));
 		return attempt(() => {
 			removePasskey(locals.account!.id, id);
 			return { removed: true };

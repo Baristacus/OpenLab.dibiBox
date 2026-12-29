@@ -4,7 +4,7 @@ import { readAuthorization } from '#lib/server/oauth/authorize.ts';
 import { isLoopback } from '#lib/server/oauth/clients.ts';
 import { issueCode } from '#lib/server/oauth/index.ts';
 
-async function read(url: URL, account: { id: number; name: string }) {
+async function read(url: URL, account: { id: string; name: string }) {
 	try {
 		return await readAuthorization(url, account);
 	} catch (error) {

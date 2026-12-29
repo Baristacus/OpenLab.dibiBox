@@ -1,5 +1,5 @@
 import { AppError } from '../errors.ts';
-import { systemDb } from '../db/system.ts';
+import { newId, systemDb } from '../db/system.ts';
 import type { DbRecord } from '../db/databases.ts';
 import { hashToken, randomToken, type Permission } from '../keys/index.ts';
 
@@ -8,8 +8,8 @@ const ACCESS_MS = 60 * 60 * 1000;
 const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface Grant {
-	id: number;
-	database_id: number;
+	id: string;
+	database_id: string;
 	client_id: string;
 	client_name: string;
 	permission: Permission;
@@ -28,7 +28,7 @@ export const isAccessToken = (token: string) => token.startsWith('dbo_at_');
 
 /** 사용자가 허용 화면에서 동의하면 한 번만 쓰는 코드를 만든다. */
 export function issueCode(input: {
-	databaseId: number;
+	databaseId: string;
 	clientId: string;
 	clientName: string;
 	redirectUri: string;
@@ -46,7 +46,7 @@ export function issueCode(input: {
 	return code;
 }
 
-function issueTokens(grantId: number, permission: Permission) {
+function issueTokens(grantId: string, permission: Permission) {
 	const access = `dbo_at_${randomToken()}`;
 	const refresh = `dbo_rt_${randomToken()}`;
 	const db = systemDb();
@@ -65,7 +65,7 @@ function issueTokens(grantId: number, permission: Permission) {
 	};
 }
 
-const dropGrant = (id: number) => systemDb().query('DELETE FROM oauth_grants WHERE id = $id').run({ id });
+const dropGrant = (id: string) => systemDb().query('DELETE FROM oauth_grants WHERE id = $id').run({ id });
 
 export function exchangeCode(params: Params, origin: string) {
 	const { code, client_id, redirect_uri, code_verifier, resource } = params;
@@ -84,7 +84,7 @@ export function exchangeCode(params: Params, origin: string) {
 				redirect_uri: string;
 				code_challenge: string;
 				expires_at: number;
-				grant_id: number | null;
+				grant_id: string | null;
 				database_name: string;
 				account_name: string;
 		  })
@@ -109,16 +109,17 @@ export function exchangeCode(params: Params, origin: string) {
 	return db.transaction(() => {
 		const grant = db
 			.query(
-				`INSERT INTO oauth_grants (database_id, client_id, client_name, permission, created_at)
-				 VALUES ($databaseId, $clientId, $clientName, $permission, $now) RETURNING id`
+				`INSERT INTO oauth_grants (id, database_id, client_id, client_name, permission, created_at)
+				 VALUES ($id, $databaseId, $clientId, $clientName, $permission, $now) RETURNING id`
 			)
 			.get({
+				id: newId(),
 				databaseId: row.database_id,
 				clientId: row.client_id,
 				clientName: row.client_name,
 				permission: row.permission,
 				now: Date.now()
-			}) as { id: number };
+			}) as { id: string };
 		db.query('UPDATE oauth_codes SET grant_id = $grant WHERE code_hash = $hash').run({
 			grant: grant.id,
 			hash: row.code_hash
@@ -140,7 +141,7 @@ export function refreshTokens(params: Params) {
 			 JOIN oauth_grants g ON g.id = t.grant_id WHERE t.token_hash = $hash AND t.kind = 'refresh'`
 		)
 		.get({ hash }) as
-		| { used_at: number | null; expires_at: number; id: number; client_id: string; permission: Permission }
+		| { used_at: number | null; expires_at: number; id: string; client_id: string; permission: Permission }
 		| null;
 	if (!row || row.client_id !== client_id || row.expires_at < Date.now()) throw invalidGrant();
 	// 이미 쓴 갱신 토큰이 다시 오면 유출로 보고 연결을 끊는다.
@@ -166,7 +167,7 @@ export function authenticateToken(token: string, account: string, database: stri
 			   AND a.name = $account AND d.name = $database`
 		)
 		.get({ hash: hashToken(token), now: Date.now(), account, database }) as
-		| (DbRecord & { grant_id: number; permission: Permission })
+		| (DbRecord & { grant_id: string; permission: Permission })
 		| null;
 	if (!row) throw new AppError(401, 'UNAUTHORIZED', '토큰이 만료되었거나 이 데이터베이스에서 쓸 수 없습니다.');
 	systemDb().query('UPDATE oauth_grants SET last_used_at = $now WHERE id = $id').run({ now: Date.now(), id: row.grant_id });
@@ -175,7 +176,7 @@ export function authenticateToken(token: string, account: string, database: stri
 }
 
 /** 아직 살아 있는 토큰이 있는 연결만 보여 준다. */
-export function listGrants(databaseId: number) {
+export function listGrants(databaseId: string) {
 	return systemDb()
 		.query(
 			`SELECT * FROM oauth_grants g WHERE database_id = $databaseId
@@ -185,7 +186,7 @@ export function listGrants(databaseId: number) {
 		.all({ databaseId, now: Date.now() }) as Grant[];
 }
 
-export function revokeGrant(databaseId: number, grantId: number) {
+export function revokeGrant(databaseId: string, grantId: string) {
 	const row = systemDb()
 		.query('DELETE FROM oauth_grants WHERE id = $grantId AND database_id = $databaseId RETURNING id')
 		.get({ grantId, databaseId });

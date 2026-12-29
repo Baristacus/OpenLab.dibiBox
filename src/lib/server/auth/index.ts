@@ -1,7 +1,7 @@
 import type { Cookies } from '@sveltejs/kit';
 import { AppError } from '../errors.ts';
 import { assertName } from '../db/names.ts';
-import { systemDb } from '../db/system.ts';
+import { newId, systemDb } from '../db/system.ts';
 import { hashToken, randomToken } from '../keys/index.ts';
 
 export const SESSION_COOKIE = 'dibibox_session';
@@ -10,7 +10,7 @@ const MAX_FAILURES = 5;
 const LOCK_MS = 10 * 60 * 1000;
 
 export interface Account {
-	id: number;
+	id: string;
 	name: string;
 }
 
@@ -28,8 +28,8 @@ export async function createFirstAccount(name: string, password: string): Promis
 	return db.transaction(() => {
 		if (hasAccount()) throw new AppError(409, 'ACCOUNT_EXISTS', '이미 계정이 있습니다. 로그인하세요.');
 		return db
-			.query('INSERT INTO accounts (name, password_hash, created_at) VALUES ($name, $hash, $now) RETURNING id, name')
-			.get({ name, hash, now: Date.now() }) as Account;
+			.query('INSERT INTO accounts (id, name, password_hash, created_at) VALUES ($id, $name, $hash, $now) RETURNING id, name')
+			.get({ id: newId(), name, hash, now: Date.now() }) as Account;
 	})();
 }
 
@@ -62,7 +62,7 @@ function setCookie(cookies: Cookies, token: string, secure: boolean) {
 	});
 }
 
-export function startSession(cookies: Cookies, accountId: number, secure: boolean) {
+export function startSession(cookies: Cookies, accountId: string, secure: boolean) {
 	const token = randomToken();
 	systemDb().query('DELETE FROM sessions WHERE expires_at < $now').run({ now: Date.now() });
 	systemDb()

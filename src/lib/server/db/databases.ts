@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 import { AppError } from '../errors.ts';
 import { assertName } from './names.ts';
-import { dataDir, systemDb } from './system.ts';
+import { dataDir, newId, systemDb } from './system.ts';
 
 export interface DbRecord {
-	id: number;
-	account_id: number;
+	id: string;
+	account_id: string;
 	name: string;
 	file_path: string;
 	size_bytes: number;
@@ -20,13 +20,13 @@ export function filePath(record: Pick<DbRecord, 'file_path'>) {
 	return join(dataDir(), record.file_path);
 }
 
-export function listDatabases(accountId: number) {
+export function listDatabases(accountId: string) {
 	return systemDb()
 		.query('SELECT * FROM databases WHERE account_id = $accountId ORDER BY name')
 		.all({ accountId }) as DbRecord[];
 }
 
-export function getDatabase(accountId: number, name: string): DbRecord {
+export function getDatabase(accountId: string, name: string): DbRecord {
 	const row = systemDb()
 		.query('SELECT * FROM databases WHERE account_id = $accountId AND name = $name')
 		.get({ accountId, name }) as DbRecord | null;
@@ -34,7 +34,7 @@ export function getDatabase(accountId: number, name: string): DbRecord {
 	return row;
 }
 
-export function createDatabase(account: { id: number; name: string }, name: string): DbRecord {
+export function createDatabase(account: { id: string; name: string }, name: string): DbRecord {
 	assertName(name, '데이터베이스 이름');
 	const exists = systemDb()
 		.query('SELECT 1 FROM databases WHERE account_id = $id AND name = $name')
@@ -52,9 +52,9 @@ export function createDatabase(account: { id: number; name: string }, name: stri
 
 	systemDb()
 		.query(
-			'INSERT INTO databases (account_id, name, file_path, size_bytes, created_at) VALUES ($accountId, $name, $path, $size, $now)'
+			'INSERT INTO databases (id, account_id, name, file_path, size_bytes, created_at) VALUES ($id, $accountId, $name, $path, $size, $now)'
 		)
-		.run({ accountId: account.id, name, path: relative, size: statSync(path).size, now: Date.now() });
+		.run({ id: newId(), accountId: account.id, name, path: relative, size: statSync(path).size, now: Date.now() });
 	return getDatabase(account.id, name);
 }
 
@@ -62,7 +62,7 @@ function removeSidecars(path: string) {
 	for (const suffix of ['-wal', '-shm', '-journal']) rmSync(path + suffix, { force: true });
 }
 
-export function deleteDatabase(accountId: number, name: string) {
+export function deleteDatabase(accountId: string, name: string) {
 	const record = getDatabase(accountId, name);
 	const path = filePath(record);
 	systemDb().query('DELETE FROM databases WHERE id = $id').run({ id: record.id });

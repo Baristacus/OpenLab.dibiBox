@@ -15,9 +15,9 @@ let other = '';
 let main: ReturnType<typeof createDatabase>;
 
 beforeAll(() => {
-	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES (1, 'tester', 'x', 0)");
-	main = createDatabase({ id: 1, name: 'tester' }, 'main');
-	const second = createDatabase({ id: 1, name: 'tester' }, 'second');
+	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES ('1', 'tester', 'x', 0)");
+	main = createDatabase({ id: '1', name: 'tester' }, 'main');
+	const second = createDatabase({ id: '1', name: 'tester' }, 'second');
 	ro = issueKey(main.id, 'read', 'ro');
 	rw = issueKey(main.id, 'write', 'rw');
 	other = issueKey(second.id, 'other', 'rw');
