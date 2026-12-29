@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { AppError } from '../errors.ts';
 import { assertName } from './names.ts';
 import { dataDir, newId, systemDb } from './system.ts';
+import { runner } from './runner.ts';
 
 export interface DbRecord {
 	id: string;
@@ -62,18 +63,22 @@ function removeSidecars(path: string) {
 	for (const suffix of ['-wal', '-shm', '-journal']) rmSync(path + suffix, { force: true });
 }
 
-export function deleteDatabase(accountId: string, name: string) {
+export async function deleteDatabase(accountId: string, name: string) {
 	const record = getDatabase(accountId, name);
-	const path = filePath(record);
-	systemDb().query('DELETE FROM databases WHERE id = $id').run({ id: record.id });
-	rmSync(path, { force: true });
-	rmSync(path + '.before-restore', { force: true });
-	removeSidecars(path);
+	await runner.exclusive(filePath(record), () => {
+		const path = filePath(record);
+		systemDb().query('DELETE FROM databases WHERE id = $id').run({ id: record.id });
+		rmSync(path, { force: true });
+		rmSync(path + '.before-restore', { force: true });
+		removeSidecars(path);
+	});
 }
 
 /** 데이터베이스를 썼거나 읽은 뒤 크기와 마지막 사용 시각을 남긴다. */
 export function touchDatabase(record: DbRecord) {
 	const path = filePath(record);
+	// SQL을 기다리는 사이에 지워졌을 수 있다.
+	if (!existsSync(path)) return;
 	const size = statSync(path).size + (existsSync(path + '-wal') ? statSync(path + '-wal').size : 0);
 	systemDb()
 		.query('UPDATE databases SET size_bytes = $size, last_used_at = $now WHERE id = $id')
@@ -89,34 +94,36 @@ export function backupDatabase(record: DbRecord): Uint8Array<ArrayBuffer> {
 	}
 }
 
-export function restoreDatabase(record: DbRecord, bytes: Uint8Array) {
+export async function restoreDatabase(record: DbRecord, bytes: Uint8Array) {
 	const invalid = new AppError(400, 'INVALID_BACKUP', 'SQLite 백업 파일이 아니거나 손상되었습니다.');
 	const header = new TextDecoder().decode(bytes.subarray(0, 16));
 	if (header !== 'SQLite format 3\0') throw invalid;
 
 	const path = filePath(record);
-	const temp = `${path}.restoring`;
-	try {
-		writeFileSync(temp, bytes, { mode: 0o600 });
+	await runner.exclusive(path, () => {
+		const temp = `${path}.restoring`;
 		try {
-			const check = new Database(temp, { readwrite: true });
+			writeFileSync(temp, bytes, { mode: 0o600 });
 			try {
-				const row = check.query('PRAGMA integrity_check').get() as { integrity_check: string };
-				if (row.integrity_check !== 'ok') throw invalid;
-				check.run('PRAGMA journal_mode = WAL');
-			} finally {
-				check.close();
+				const check = new Database(temp, { readwrite: true });
+				try {
+					const row = check.query('PRAGMA integrity_check').get() as { integrity_check: string };
+					if (row.integrity_check !== 'ok') throw invalid;
+					check.run('PRAGMA journal_mode = WAL');
+				} finally {
+					check.close();
+				}
+			} catch {
+				throw invalid;
 			}
-		} catch {
-			throw invalid;
+			// 덮어쓰기 전에 지금 내용을 남겨 둔다(WAL 내용까지 포함).
+			writeFileSync(`${path}.before-restore`, backupDatabase(record), { mode: 0o600 });
+			removeSidecars(path);
+			renameSync(temp, path);
+			touchDatabase(record);
+		} finally {
+			rmSync(temp, { force: true });
+			removeSidecars(temp);
 		}
-		// 덮어쓰기 전에 지금 내용을 남겨 둔다(WAL 내용까지 포함).
-		writeFileSync(`${path}.before-restore`, backupDatabase(record), { mode: 0o600 });
-		removeSidecars(path);
-		renameSync(temp, path);
-		touchDatabase(record);
-	} finally {
-		rmSync(temp, { force: true });
-		removeSidecars(temp);
-	}
+	});
 }

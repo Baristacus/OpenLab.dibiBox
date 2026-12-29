@@ -6,9 +6,9 @@ import { exec, parseStatement, query, schema } from '../db/engine.ts';
 import type { DbRecord } from '../db/databases.ts';
 import type { Permission } from '../keys/index.ts';
 
-function reply(run: () => unknown) {
+async function reply(run: () => unknown) {
 	try {
-		return { content: [{ type: 'text' as const, text: JSON.stringify(run()) }] };
+		return { content: [{ type: 'text' as const, text: JSON.stringify(await run()) }] };
 	} catch (error) {
 		const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
 		const message = error instanceof AppError ? error.message : '서버에서 오류가 났습니다.';
@@ -27,14 +27,14 @@ function createServer(record: DbRecord, permission: Permission) {
 	server.registerTool(
 		'list_tables',
 		{ description: '테이블과 뷰 목록', annotations: { readOnlyHint: true } },
-		() => reply(() => schema(record).tables.map(({ name, type }) => ({ name, type })))
+		() => reply(async () => (await schema(record)).tables.map(({ name, type }) => ({ name, type })))
 	);
 	server.registerTool(
 		'describe_table',
 		{ description: '테이블 하나의 열, 색인, 외래 키, 생성문', inputSchema: { table: z.string() }, annotations: { readOnlyHint: true } },
 		({ table }) =>
-			reply(() => {
-				const found = schema(record).tables.find((t) => t.name === table);
+			reply(async () => {
+				const found = (await schema(record)).tables.find((t) => t.name === table);
 				if (!found) throw new AppError(404, 'TABLE_NOT_FOUND', `'${table}' 테이블이 없습니다.`);
 				return found;
 			})

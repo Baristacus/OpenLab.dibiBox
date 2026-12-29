@@ -141,9 +141,9 @@ describe('HTTP API', () => {
 	test('backup and restore', async () => {
 		const backup = backupDatabase(main);
 		await call('exec', rw, { sql: 'DELETE FROM t' });
-		restoreDatabase(main, backup);
+		await restoreDatabase(main, backup);
 		expect((await call('query', ro, { sql: 'SELECT count(*) FROM t' })).body.rows).toEqual([[2]]);
-		expect(() => restoreDatabase(main, new TextEncoder().encode('not a database'))).toThrow();
+		await expect(restoreDatabase(main, new TextEncoder().encode('not a database'))).rejects.toThrow();
 	});
 });
 

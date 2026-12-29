@@ -17,16 +17,16 @@ function find(accountId: string, name: string) {
 	}
 }
 
-export const load = ({ locals, params, url }) => {
+export const load = async ({ locals, params, url }) => {
 	const record = find(locals.account!.id, params.name);
-	const { tables } = schema(record);
+	const { tables } = await schema(record);
 	const selected = tables.find((t) => t.name === url.searchParams.get('table')) ?? tables[0];
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page'))) || 1);
 	let view: { columns: string[]; rows: unknown[][]; more: boolean; message?: string } | null = null;
 	if (selected) {
 		try {
 			const quoted = `"${selected.name.replaceAll('"', '""')}"`;
-			const result = query(record, {
+			const result = await query(record, {
 				sql: `SELECT * FROM ${quoted} LIMIT ${PAGE_SIZE + 1} OFFSET ${(page - 1) * PAGE_SIZE}`,
 				params: {}
 			});
@@ -80,12 +80,12 @@ export const actions = {
 	sql: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);
 		const sql = String((await request.formData()).get('sql') ?? '');
-		const result = await attempt(() => {
+		const result = await attempt(async () => {
 			try {
-				return { ...query(record, { sql, params: {} }), changes: null };
+				return { ...(await query(record, { sql, params: {} })), changes: null };
 			} catch (cause) {
 				if (!(cause instanceof AppError) || cause.code !== 'WRITE_NOT_ALLOWED') throw cause;
-				return { columns: [], rows: [], ms: null, changes: exec(record, { sql, params: {} }).changes };
+				return { columns: [], rows: [], ms: null, changes: (await exec(record, { sql, params: {} })).changes };
 			}
 		});
 		if ('status' in result) return result;
@@ -96,16 +96,16 @@ export const actions = {
 		const file = (await request.formData()).get('file');
 		const result = await attempt(async () => {
 			if (!(file instanceof File) || !file.size) throw new AppError(400, 'INVALID_BACKUP', '백업 파일을 고르세요.');
-			restoreDatabase(record, new Uint8Array(await file.arrayBuffer()));
+			await restoreDatabase(record, new Uint8Array(await file.arrayBuffer()));
 			return { restored: true };
 		});
 		return result;
 	},
 	delete: async ({ request, locals, params }) => {
 		const confirm = String((await request.formData()).get('confirm') ?? '');
-		const result = await attempt(() => {
+		const result = await attempt(async () => {
 			if (confirm !== params.name) throw new AppError(400, 'CONFIRM_MISMATCH', '데이터베이스 이름이 달라 삭제하지 않았습니다.');
-			deleteDatabase(locals.account!.id, params.name);
+			await deleteDatabase(locals.account!.id, params.name);
 			return {};
 		});
 		if ('status' in result) return result;

@@ -1,0 +1,213 @@
+import type { Subprocess } from 'bun';
+import { AppError } from '../errors.ts';
+
+/*
+ * 사용자 SQL은 별도 프로세스에서 실행한다. SQLite 실행은 동기라서 서버 안에서 돌리면 다른 요청이 모두 멈추고,
+ * 작업자 스레드는 terminate()로도 실행 중인 문장이 끊기지 않는다. 프로세스는 강제로 끝낼 수 있고,
+ * 쓰던 트랜잭션은 SQLite가 되돌린다.
+ */
+
+export type Job = { path: string } & (
+	| { kind: 'query'; sql: string; params: object; maxRows: number }
+	| { kind: 'write'; statements: { sql: string; params: object }[]; transaction: boolean }
+	| { kind: 'count' }
+	| { kind: 'schema' }
+);
+
+type Reply = { ok: true; value: any } | { ok: false; code?: string; message: string };
+
+// 빌드 결과에도 그대로 실리도록 자식 프로세스의 코드는 문자열로 둔다(bun -e).
+const CHILD = String.raw`
+const { Database } = require('bun:sqlite');
+
+// 서버가 강제 종료되면 시간을 재던 쪽도 사라진다. SQL을 실행하는 동안에는 이 흐름이 막히므로 다른 스레드에서 지켜본다.
+const watch = "const parent = process.ppid; setInterval(() => { if (process.ppid !== parent) process.kill(process.pid, 'SIGKILL') }, 1000)";
+new Worker(URL.createObjectURL(new Blob([watch], { type: 'application/javascript' }))).unref();
+
+function open(path, mode) {
+	// WAL 모드 데이터베이스는 보조 파일(-wal, -shm)이 없으면 읽기 전용으로 열 수 없다.
+	// 읽는 동안 쓰기 연결 하나를 함께 열어 보조 파일을 만들어 둔다. SQL은 읽기 전용 연결에서만 실행한다.
+	let keeper;
+	if (mode === 'read') {
+		keeper = new Database(path, { readwrite: true });
+		// 다른 프로세스가 쓰는 중이면 잠깐 기다린다. 첫 조회보다 먼저 정해야 한다.
+		keeper.run('PRAGMA busy_timeout = 5000');
+		keeper.query('SELECT 1 FROM sqlite_schema LIMIT 1').get();
+	}
+	const db = new Database(path, { ...(mode === 'read' ? { readonly: true } : { readwrite: true }), strict: true });
+	db.run('PRAGMA busy_timeout = 5000');
+	if (mode === 'write') db.run('PRAGMA foreign_keys = ON');
+	return { db, close: () => (db.close(), keeper?.close()) };
+}
+
+const work = {
+	query(db, { sql, params, maxRows }) {
+		const statement = db.prepare(sql);
+		try {
+			// 한 행씩 읽어, 한도를 넘는 결과를 통째로 메모리에 올리지 않는다.
+			let count = 0;
+			for (const _ of statement.iterate(params))
+				if (++count > maxRows) throw Object.assign(new Error(), { code: 'TOO_MANY_ROWS' });
+			return { columns: statement.columnNames, rows: count ? statement.values(params) : [] };
+		} finally {
+			statement.finalize();
+		}
+	},
+	write(db, { statements, transaction }) {
+		const run = () =>
+			statements.map(({ sql, params }) => {
+				const statement = db.prepare(sql);
+				try {
+					const { changes, lastInsertRowid } = statement.run(params);
+					return { changes, lastInsertId: Number(lastInsertRowid) };
+				} finally {
+					statement.finalize();
+				}
+			});
+		return transaction ? db.transaction(run)() : run();
+	},
+	count(db) {
+		return db
+			.query("SELECT count(*) AS total FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
+			.get().total;
+	},
+	schema(db) {
+		const objects = db
+			.query("SELECT type, name, sql FROM sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
+			.all();
+		return objects.map(({ type, name, sql }) => ({
+			name,
+			type,
+			sql,
+			columns: db.query('SELECT name, type, "notnull" AS "notNull", dflt_value AS defaultValue, pk FROM pragma_table_info($name)').all({ name }),
+			indexes: db.query('SELECT name, "unique" FROM pragma_index_list($name)').all({ name }),
+			foreignKeys: db.query('SELECT "from", "table", "to" FROM pragma_foreign_key_list($name)').all({ name })
+		}));
+	}
+};
+
+process.on('message', (job) => {
+	let reply, handle;
+	try {
+		handle = open(job.path, job.kind === 'write' ? 'write' : 'read');
+		reply = { ok: true, value: work[job.kind](handle.db, job) };
+	} catch (error) {
+		reply = { ok: false, code: error?.code, message: String(error?.message ?? error) };
+	} finally {
+		handle?.close();
+	}
+	process.send(reply);
+});
+process.on('disconnect', () => process.exit(0));
+`;
+
+const SIZE = 4;
+/** 데이터베이스 하나가 실행기를 모두 차지해 다른 데이터베이스가 기다리지 않게 한다. */
+const PER_DATABASE = SIZE - 1;
+const MAX_WAITING = 1000;
+export const timeoutMs = () => Number(process.env.DIBIBOX_QUERY_TIMEOUT_MS) || 10_000;
+
+interface Task {
+	job: Job;
+	resolve: (value: any) => void;
+	reject: (error: unknown) => void;
+}
+interface Runner {
+	child: Subprocess;
+	task?: Task;
+	timer?: ReturnType<typeof setTimeout>;
+}
+
+function createPool() {
+	const runners = new Set<Runner>();
+	const waiting: Task[] = [];
+	const locked = new Set<string>();
+	let idleWaiters: (() => void)[] = [];
+
+	const running = (path: string) => [...runners].filter((r) => r.task?.job.path === path).length;
+
+	function settle(runner: Runner, finish: (task: Task) => void) {
+		const { task } = runner;
+		if (!task) return;
+		clearTimeout(runner.timer);
+		runner.task = undefined;
+		finish(task);
+		for (const wake of idleWaiters.splice(0)) wake();
+		pump();
+	}
+
+	function spawn(): Runner {
+		const runner: Runner = {
+			child: Bun.spawn([process.execPath, '-e', CHILD], {
+				stdio: ['ignore', 'ignore', 'inherit'],
+				ipc(reply: Reply) {
+					settle(runner, ({ resolve, reject }) => (reply.ok ? resolve(reply.value) : reject(reply)));
+				},
+				onExit() {
+					runners.delete(runner);
+					settle(runner, ({ reject }) => reject(new AppError(500, 'INTERNAL_ERROR', 'SQL 실행 프로세스가 멈췄습니다.')));
+				}
+			})
+		};
+		runner.child.unref();
+		runners.add(runner);
+		return runner;
+	}
+
+	function stop(runner: Runner) {
+		runners.delete(runner);
+		runner.child.kill('SIGKILL');
+	}
+
+	function pump() {
+		for (let i = 0; i < waiting.length; ) {
+			const task = waiting[i];
+			const { path } = task.job;
+			if (locked.has(path) || running(path) >= PER_DATABASE) {
+				i++;
+				continue;
+			}
+			const runner = [...runners].find((r) => !r.task) ?? (runners.size < SIZE ? spawn() : undefined);
+			if (!runner) return;
+			waiting.splice(i, 1);
+			runner.task = task;
+			runner.timer = setTimeout(() => {
+				stop(runner);
+				const seconds = timeoutMs() / 1000;
+				settle(runner, ({ reject }) =>
+					reject(new AppError(408, 'QUERY_TIMEOUT', `실행 시간이 ${seconds}초를 넘어 중단했습니다.`))
+				);
+			}, timeoutMs());
+			runner.child.send(task.job);
+		}
+	}
+
+	process.on('exit', () => runners.forEach(stop));
+
+	return {
+		run<T>(job: Job) {
+			return new Promise<T>((resolve, reject) => {
+				if (waiting.length >= MAX_WAITING)
+					return reject(new AppError(503, 'SERVER_BUSY', '요청이 많습니다. 잠시 뒤에 다시 시도하세요.'));
+				waiting.push({ job, resolve, reject });
+				pump();
+			});
+		},
+		/** 파일을 바꾸거나 지울 때: 실행 중인 SQL이 끝나기를 기다리고, 그동안 새로 시작하지 않는다. */
+		async exclusive<T>(path: string, change: () => T): Promise<T> {
+			while (locked.has(path) || running(path)) await new Promise<void>((wake) => idleWaiters.push(wake));
+			locked.add(path);
+			try {
+				return change();
+			} finally {
+				locked.delete(path);
+				for (const wake of idleWaiters.splice(0)) wake();
+				pump();
+			}
+		}
+	};
+}
+
+// 개발 서버가 모듈을 다시 읽어도 프로세스가 쌓이지 않게 전역에 하나만 둔다.
+const global = globalThis as { dibiboxRunner?: ReturnType<typeof createPool> };
+export const runner = (global.dibiboxRunner ??= createPool());

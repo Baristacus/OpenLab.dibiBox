@@ -4,12 +4,14 @@ import { createDatabase, listDatabases } from '#lib/server/db/databases.ts';
 import { countTables } from '#lib/server/db/engine.ts';
 import { countKeys } from '#lib/server/keys/index.ts';
 
-export const load = ({ locals }) => ({
-	databases: listDatabases(locals.account!.id).map((database) => ({
-		...database,
-		tables: countTables(database),
-		keys: countKeys(database.id)
-	}))
+export const load = async ({ locals }) => ({
+	databases: await Promise.all(
+		listDatabases(locals.account!.id).map(async (database) => ({
+			...database,
+			tables: await countTables(database),
+			keys: countKeys(database.id)
+		}))
+	)
 });
 
 export const actions = {
