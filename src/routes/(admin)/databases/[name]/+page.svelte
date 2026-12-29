@@ -204,7 +204,7 @@
 		</Tabs.Content>
 
 		<Tabs.Content value="keys" class="flex flex-col gap-4">
-			<KeysPanel database={name} keys={data.keys} {form} />
+			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} {form} />
 		</Tabs.Content>
 
 		<Tabs.Content value="manage" class="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { KeyRound, Plus } from '@lucide/svelte';
+	import { KeyRound, Plug, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
@@ -11,14 +12,20 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { formatAgo, formatTime } from '#lib/format.js';
 	import type { KeyRecord } from '#lib/server/keys/index.ts';
+	import type { Grant } from '#lib/server/oauth/index.ts';
 
 	let {
 		database,
+		account,
 		keys,
+		grants,
 		form
 	}: {
 		database: string;
+		account: string;
 		keys: KeyRecord[];
+		/** OAuth 로그인으로 연결한 앱. */
+		grants: Grant[];
 		/** 키 액션의 결과. 새 키 원문이나 오류 안내가 담긴다. */
 		form: { key?: string; message?: string } | null;
 	} = $props();
@@ -28,6 +35,8 @@
 		await navigator.clipboard.writeText(key);
 		copied = true;
 	}
+	const command = $derived(`claude mcp add --transport http ${database} ${page.url.origin}/api/${account}/${database}/mcp`);
+	let commandCopied = $state(false);
 	let issuing = $state(false);
 	const reset = () => {
 		copied = false;
@@ -128,4 +137,60 @@
 	</ul>
 {:else}
 	<EmptyState icon={KeyRound} message="발급한 키가 없습니다. 위의 '키 발급'으로 만드세요." />
+{/if}
+
+<div class="mt-2 flex flex-col gap-1 border-t pt-4">
+	<h2 class="text-base font-bold">OAuth로 연결한 앱</h2>
+	<p class="text-muted-foreground">
+		키 없이 MCP에 연결하면 로그인 화면이 열리고, 허용한 앱이 여기에 보입니다. Claude Code에서는 아래 명령을 실행한 뒤
+		<code>/mcp</code>에서 로그인합니다.
+	</p>
+</div>
+<div class="flex shrink-0 flex-wrap items-center gap-2">
+	<code class="min-w-0 rounded-lg bg-muted px-3 py-2 text-xs break-all">{command}</code>
+	<Button
+		size="sm"
+		variant="outline"
+		onclick={async () => {
+			await navigator.clipboard.writeText(command);
+			commandCopied = true;
+		}}
+	>
+		{commandCopied ? '복사됨' : '복사'}
+	</Button>
+</div>
+{#if grants.length}
+	<ul class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+		{#each grants as grant (grant.id)}
+			<li class="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs">
+				<div class="flex items-center gap-3">
+					<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10">
+						<Plug class="size-5" />
+					</span>
+					<span class="flex min-w-0 flex-col">
+						<span class="truncate text-base font-bold" title={grant.client_name}>{grant.client_name}</span>
+						<span class="text-xs text-muted-foreground" title={formatTime(grant.created_at)}>{formatAgo(grant.created_at)} 허용</span>
+					</span>
+					<Badge class="ml-auto" variant={grant.permission === 'rw' ? 'default' : 'secondary'}>
+						{grant.permission === 'rw' ? '읽기 및 쓰기' : '읽기'}
+					</Badge>
+				</div>
+				<p class="text-xs text-muted-foreground" title={formatTime(grant.last_used_at)}>마지막 사용 {formatAgo(grant.last_used_at)}</p>
+				<div class="mt-auto flex justify-end border-t pt-3">
+					<form
+						method="POST"
+						action="?/disconnect"
+						{@attach enhance(({ cancel }) => {
+							if (!confirm(`'${grant.client_name}' 연결을 끊을까요? 다시 쓰려면 로그인해야 합니다.`)) cancel();
+						})}
+					>
+						<input type="hidden" name="id" value={grant.id} />
+						<Button type="submit" size="sm" variant="outline">연결 끊기</Button>
+					</form>
+				</div>
+			</li>
+		{/each}
+	</ul>
+{:else}
+	<EmptyState icon={Plug} message="OAuth로 연결한 앱이 없습니다." />
 {/if}

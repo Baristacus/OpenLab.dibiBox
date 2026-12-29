@@ -2,8 +2,14 @@ import { redirect } from '@sveltejs/kit';
 import { createFirstAccount, hasAccount, startSession, verifyLogin } from '#lib/server/auth/index.ts';
 import { attempt } from '#lib/server/auth/form.ts';
 
-export const load = ({ locals }) => {
-	if (locals.account) redirect(303, '/databases');
+// 로그인 뒤에는 관리 화면이나, 로그인하러 오기 전의 OAuth 허용 화면으로만 보낸다.
+const destination = (url: URL) => {
+	const next = url.searchParams.get('next');
+	return next?.startsWith('/oauth/authorize?') ? next : '/databases';
+};
+
+export const load = ({ locals, url }) => {
+	if (locals.account) redirect(303, destination(url));
 	return { setup: !hasAccount() };
 };
 
@@ -23,6 +29,6 @@ export const actions = {
 		if ('status' in result) return result;
 		if (!result.account) return { message: result.message };
 		startSession(cookies, result.account.id, url.protocol === 'https:');
-		redirect(303, '/databases');
+		redirect(303, destination(url));
 	}
 };

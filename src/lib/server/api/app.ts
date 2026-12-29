@@ -2,6 +2,8 @@ import { Elysia } from 'elysia';
 import { openapi } from '@elysiajs/openapi';
 import { AppError } from '../errors.ts';
 import { authenticate } from '../keys/index.ts';
+import { authenticateToken, isAccessToken } from '../oauth/index.ts';
+import { challenge } from '../oauth/http.ts';
 import { batch, exec, parseStatement, query, schema } from '../db/engine.ts';
 import { handleMcp } from '../mcp/index.ts';
 
@@ -22,6 +24,23 @@ function authWrite(request: Request, params: { account: string; database: string
 	const result = auth(request, params);
 	if (result.permission !== 'rw') throw new AppError(403, 'READ_ONLY_KEY', '읽기 키로는 쓸 수 없습니다.');
 	return result;
+}
+
+/** MCP만 API 키와 OAuth 토큰을 모두 받는다. 401에는 OAuth 로그인을 시작할 곳을 알려 준다. */
+function mcp(request: Request, params: { account: string; database: string }) {
+	const token = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+	try {
+		const result =
+			token && isAccessToken(token)
+				? authenticateToken(token, params.account, params.database)
+				: auth(request, params);
+		return handleMcp(request, result);
+	} catch (error) {
+		if (!(error instanceof AppError) || error.status !== 401) throw error;
+		const response = toErrorResponse(error);
+		response.headers.set('www-authenticate', challenge(new URL(request.url), params, !!token));
+		return response;
+	}
 }
 
 const docs = (summary: string) => ({ detail: { summary, security: [{ key: [] }] } });
@@ -89,6 +108,6 @@ export const app = new Elysia({ prefix: '/api' })
 	.get('/:account/:database/schema', ({ request, params }) => schema(auth(request, params).record), docs('데이터베이스 구조'))
 	.all(
 		'/:account/:database/mcp',
-		({ request, params }) => handleMcp(request, auth(request, params)),
+		({ request, params }) => mcp(request, params),
 		{ parse: 'none', detail: { hide: true } }
 	);

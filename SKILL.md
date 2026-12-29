@@ -17,6 +17,8 @@ claude mcp add --transport http dibibox http://127.0.0.1:30100/api/계정명/디
 
 키는 환경 변수로 두고, 코드나 저장소에 적지 않는다.
 
+OAuth로 연결할 수도 있다. `--header` 없이 추가한 뒤 Claude Code의 `/mcp`에서 로그인한다. 권한은 허용 화면에서 고른다.
+
 ## 순서
 
 1. `list_tables`로 테이블과 뷰를 확인한다.

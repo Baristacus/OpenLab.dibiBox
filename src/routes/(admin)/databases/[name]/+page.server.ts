@@ -4,6 +4,7 @@ import { AppError } from '#lib/server/errors.ts';
 import { deleteDatabase, getDatabase, restoreDatabase } from '#lib/server/db/databases.ts';
 import { exec, query, schema } from '#lib/server/db/engine.ts';
 import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib/server/keys/index.ts';
+import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
 const PAGE_SIZE = 50;
 
@@ -41,7 +42,8 @@ export const load = ({ locals, params, url }) => {
 		selected: selected?.name ?? null,
 		page,
 		view,
-		keys: listKeys(record.id)
+		keys: listKeys(record.id),
+		grants: listGrants(record.id)
 	};
 };
 
@@ -64,6 +66,14 @@ export const actions = {
 		return attempt(() => {
 			revokeKey(record.id, id);
 			return { revoked: true };
+		});
+	},
+	disconnect: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const id = Number((await request.formData()).get('id'));
+		return attempt(() => {
+			revokeGrant(record.id, id);
+			return { disconnected: true };
 		});
 	},
 	// 관리 화면의 SQL 실행기: 읽기 문장은 읽기 전용으로, 나머지는 /exec와 같은 규칙으로 실행한다.

@@ -13,7 +13,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// 출처 검사는 src/hooks.server.ts에서 직접 한다. OAuth 토큰 요청은 Origin 없이 폼 형식으로 온다.
+			csrf: { trustedOrigins: ['*'] }
 		})
 	]
 });
