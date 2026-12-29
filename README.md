@@ -20,13 +20,13 @@ bun run start
 
 [.env.example](.env.example)을 `.env`로 복사해 쓰거나, 셸이나 서비스 설정에서 지정합니다. `.env`는 개발 서버(`bun run dev`)에도 적용됩니다.
 
-| 이름 | 기본값 | 설명 |
-|---|---|---|
-| `PORT` | `30100` | 포트 |
-| `HOST` | `127.0.0.1` | 받는 주소. 바깥에서 접속하려면 바꿉니다 |
-| `ORIGIN` | `http://127.0.0.1:$PORT` | 브라우저에서 접속하는 주소. 도메인이나 다른 IP로 접속하면 반드시 지정합니다 |
-| `DIBIBOX_DATA_DIR` | `./data` | 데이터 폴더 |
-| `BODY_SIZE_LIMIT` | `512M` | 복원 파일 등 요청 크기 상한 |
+| 이름               | 기본값                   | 설명                                                                        |
+| ------------------ | ------------------------ | --------------------------------------------------------------------------- |
+| `PORT`             | `30100`                  | 포트                                                                        |
+| `HOST`             | `127.0.0.1`              | 받는 주소. 바깥에서 접속하려면 바꿉니다                                     |
+| `ORIGIN`           | `http://127.0.0.1:$PORT` | 브라우저에서 접속하는 주소. 도메인이나 다른 IP로 접속하면 반드시 지정합니다 |
+| `DIBIBOX_DATA_DIR` | `./data`                 | 데이터 폴더                                                                 |
+| `BODY_SIZE_LIMIT`  | `512M`                   | 복원 파일 등 요청 크기 상한                                                 |
 
 바깥에 열 때는 HTTPS를 앞에 두고, 첫 계정을 먼저 만든 뒤에 여세요.
 
@@ -82,12 +82,12 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now dibibox
 ```
 
-| 할 일 | 명령 |
-|---|---|
-| 상태 | `systemctl status dibibox` |
-| 로그 | `journalctl -u dibibox -f` |
+| 할 일     | 명령                             |
+| --------- | -------------------------------- |
+| 상태      | `systemctl status dibibox`       |
+| 로그      | `journalctl -u dibibox -f`       |
 | 다시 시작 | `sudo systemctl restart dibibox` |
-| 중지 | `sudo systemctl stop dibibox` |
+| 중지      | `sudo systemctl stop dibibox`    |
 
 ### 3-B. macOS (launchd)
 
@@ -119,12 +119,12 @@ sudo chown root:wheel /Library/LaunchDaemons/dibibox.plist
 sudo launchctl bootstrap system /Library/LaunchDaemons/dibibox.plist
 ```
 
-| 할 일 | 명령 |
-|---|---|
-| 상태 | `sudo launchctl print system/dibibox` |
-| 로그 | `tail -f ~/dibibox-data/server.log` |
+| 할 일     | 명령                                         |
+| --------- | -------------------------------------------- |
+| 상태      | `sudo launchctl print system/dibibox`        |
+| 로그      | `tail -f ~/dibibox-data/server.log`          |
 | 다시 시작 | `sudo launchctl kickstart -k system/dibibox` |
-| 중지 | `sudo launchctl bootout system/dibibox` |
+| 중지      | `sudo launchctl bootout system/dibibox`      |
 
 ### 4. HTTPS 붙이기
 
