@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ExternalLink, LogOut, Plus } from '@lucide/svelte';
+	import { ExternalLink, HardDrive, LogOut, Plus } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import Logo from '#lib/components/logo.svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
@@ -88,6 +88,18 @@
 								{/each}
 							</Sidebar.MenuSub>
 						{/if}
+						<!-- 아직 화면이 없어 메뉴 자리만 둔다. -->
+						<Sidebar.MenuItem>
+							<Sidebar.MenuButton class="h-10">
+								{#snippet child({ props })}
+									<button {...props} type="button" disabled>
+										<span class={tile}><HardDrive /></span>
+										<span>파일 저장소</span>
+										<span class="ml-auto shrink-0 text-xs text-muted-foreground">준비 중</span>
+									</button>
+								{/snippet}
+							</Sidebar.MenuButton>
+						</Sidebar.MenuItem>
 					</Sidebar.Menu>
 				</Sidebar.Group>
 			</Sidebar.Content>
