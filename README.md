@@ -167,10 +167,26 @@ sudo systemctl start dibibox
 
 ## 데이터와 백업
 
-- `data/system.db`: 계정, DB 목록, 키 해시, 로그인 세션, OAuth 연결, 패스키 공개키
+- `data/system.db`: 계정, DB 목록, 키 해시, 로그인 세션, OAuth 연결, 패스키 공개키, 저장소 연결
+- `data/secret.key`: 저장소 관리 토큰을 암호화하는 키. 없어지면 저장소를 다시 연결해야 합니다
 - `data/{계정명}/{디비이름}.db`: DB 파일 (암호화하지 않습니다)
 
 DB 하나는 관리 화면에서 받고 되돌립니다. 전체를 옮길 때는 서버를 끄고 데이터 폴더를 통째로 복사합니다.
+
+## 파일 저장소 (Garage)
+
+[Garage](https://garagehq.deuxfleurs.fr) v2를 연결하면 관리 화면의 **파일 저장소**에서 버킷, S3 키, 용량 제한을 관리합니다. 파일은 Garage에 저장하며 dibiBox를 거치지 않습니다. 앱은 화면에서 만든 키로 Garage의 S3 API를 직접 씁니다.
+
+연결할 때 S3 주소, 리전, 관리 API 주소, 관리 토큰을 입력합니다. 토큰은 필요한 권한만 주어 만듭니다.
+
+```bash
+garage admin-token create --scope ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket,GetKeyInfo,CreateKey,DeleteKey,AllowBucketKey,DenyBucketKey dibibox
+```
+
+- 관리 API는 dibiBox 서버에서만 닿게 하고 인터넷에 열지 않습니다.
+- dibiBox가 만든 키만 지웁니다. Garage에서 따로 만든 키는 그 버킷의 권한만 해제합니다.
+- 버킷은 비어 있어야 지울 수 있습니다. 연결을 끊어도 Garage의 버킷, 파일, 키는 남습니다.
+- 데이터베이스 백업에 파일은 들어가지 않습니다.
 
 ## API
 

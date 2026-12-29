@@ -1,0 +1,160 @@
+import { systemDb } from '../db/system.ts';
+import { AppError } from '../errors.ts';
+import { seal, unseal } from '../secrets.ts';
+import { garage, type BucketInfo, type Permissions } from './garage.ts';
+
+export interface Connection {
+	s3_endpoint: string;
+	region: string;
+	admin_url: string;
+	created_at: number;
+}
+
+/** dibiBox가 만든 키의 이름표. 이 이름이 아닌 키는 Garage에서 지우지 않는다. */
+const PREFIX = 'dibibox:';
+
+const invalid = (message: string) => new AppError(400, 'INVALID_REQUEST', message);
+
+function address(value: string, label: string) {
+	const url = URL.parse(value.trim());
+	if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.search || url.hash)
+		throw invalid(`${label}는 http:// 또는 https://로 시작하는 주소입니다.`);
+	return url.href.replace(/\/+$/, '');
+}
+
+const row = (accountId: string) =>
+	systemDb().query('SELECT * FROM storage_connections WHERE account_id = $accountId').get({ accountId }) as
+		| (Connection & { admin_token: string })
+		| null;
+
+/** 화면에 보여 줄 연결 정보. 관리 토큰은 내보내지 않는다. */
+export function getConnection(accountId: string): Connection | null {
+	const found = row(accountId);
+	if (!found) return null;
+	const { s3_endpoint, region, admin_url, created_at } = found;
+	return { s3_endpoint, region, admin_url, created_at };
+}
+
+function client(accountId: string, timeout?: number) {
+	const found = row(accountId);
+	if (!found) throw new AppError(404, 'STORAGE_NOT_CONNECTED', '연결한 저장소가 없습니다.');
+	return garage(found.admin_url, unseal(found.admin_token), timeout);
+}
+
+export async function connect(accountId: string, input: { s3Endpoint: string; region: string; adminUrl: string; adminToken: string }) {
+	const s3Endpoint = address(input.s3Endpoint, 'S3 주소');
+	const adminUrl = address(input.adminUrl, '관리 API 주소');
+	const token = input.adminToken.trim();
+	const region = input.region.trim() || 'garage';
+	if (!token) throw invalid('관리 토큰을 입력하세요.');
+	// 저장하기 전에 실제로 접속되는지 확인한다.
+	const buckets = await garage(adminUrl, token).listBuckets();
+	if (!Array.isArray(buckets)) throw new AppError(502, 'STORAGE_ERROR', 'Garage v2 관리 API가 아닙니다.');
+	systemDb()
+		.query(
+			`INSERT OR REPLACE INTO storage_connections (account_id, s3_endpoint, region, admin_url, admin_token, created_at)
+			 VALUES ($accountId, $s3Endpoint, $region, $adminUrl, $token, $now)`
+		)
+		.run({ accountId, s3Endpoint, region, adminUrl, token: seal(token), now: Date.now() });
+}
+
+/** dibiBox의 연결 정보만 지운다. Garage의 버킷과 키는 그대로 둔다. */
+export function disconnect(accountId: string) {
+	systemDb().query('DELETE FROM storage_connections WHERE account_id = $accountId').run({ accountId });
+}
+
+const bucketName = (bucket: { id: string; globalAliases: string[] }) => bucket.globalAliases[0] ?? bucket.id.slice(0, 16);
+
+/** 사이드바에 쓴다. Garage가 느려도 화면이 기다리지 않게 짧게 끊는다. */
+export async function bucketNames(accountId: string) {
+	if (!row(accountId)) return [];
+	try {
+		const buckets = await client(accountId, 2000).listBuckets();
+		return buckets.map((b) => ({ id: b.id, name: bucketName(b) })).sort((a, b) => a.name.localeCompare(b.name));
+	} catch {
+		return [];
+	}
+}
+
+function view(info: BucketInfo) {
+	const allowed = info.keys.filter((k) => k.permissions.read || k.permissions.write || k.permissions.owner);
+	return {
+		id: info.id,
+		name: bucketName(info),
+		created: info.created,
+		bytes: info.bytes,
+		objects: info.objects,
+		quotas: { maxSize: info.quotas.maxSize ?? null, maxObjects: info.quotas.maxObjects ?? null },
+		keys: allowed.map((k) => ({
+			id: k.accessKeyId,
+			name: k.name.startsWith(PREFIX) ? k.name.slice(PREFIX.length) : k.name,
+			managed: k.name.startsWith(PREFIX),
+			write: !!k.permissions.write,
+			read: !!k.permissions.read
+		}))
+	};
+}
+export type Bucket = ReturnType<typeof view>;
+
+export async function listBuckets(accountId: string) {
+	const api = client(accountId);
+	const list = await api.listBuckets();
+	const buckets = await Promise.all(list.map(async (b) => view(await api.bucket(b.id))));
+	return buckets.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const getBucket = async (accountId: string, id: string) => view(await client(accountId).bucket(id));
+
+export async function createBucket(accountId: string, name: string) {
+	if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name))
+		throw invalid('버킷 이름은 영문 소문자, 숫자, 하이픈, 점으로 3~63자이며 글자나 숫자로 시작하고 끝납니다.');
+	return (await client(accountId).createBucket(name)).id;
+}
+
+export async function setQuotas(accountId: string, id: string, quotas: BucketInfo['quotas']) {
+	for (const value of Object.values(quotas))
+		if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) throw invalid('용량 제한은 0보다 큰 수이거나 비워 둡니다.');
+	await client(accountId).setQuotas(id, quotas);
+}
+
+/** 키를 만들어 이 버킷의 권한을 준다. 비밀키는 여기서 한 번만 돌려준다. */
+export async function createKey(accountId: string, bucketId: string, label: string, write: boolean) {
+	const name = label.trim();
+	if (!name || name.length > 60) throw invalid('키 이름은 1~60자입니다.');
+	const api = client(accountId);
+	await api.bucket(bucketId);
+	const key = await api.createKey(PREFIX + name);
+	try {
+		await api.allow(bucketId, key.accessKeyId, { read: true, write, owner: false });
+	} catch (error) {
+		await api.deleteKey(key.accessKeyId).catch(() => {});
+		throw error;
+	}
+	return { accessKeyId: key.accessKeyId, secretAccessKey: key.secretAccessKey ?? '' };
+}
+
+const ALL: Permissions = { read: true, write: true, owner: true };
+
+/** dibiBox가 만든 키이고 다른 버킷에서 쓰지 않으면 지운다. */
+async function dropIfUnused(api: ReturnType<typeof garage>, keyId: string) {
+	const key = await api.key(keyId);
+	if (!key.name.startsWith(PREFIX) || key.buckets.length) return false;
+	await api.deleteKey(keyId);
+	return true;
+}
+
+export async function removeKey(accountId: string, bucketId: string, keyId: string) {
+	const api = client(accountId);
+	await api.deny(bucketId, keyId, ALL);
+	return { deleted: await dropIfUnused(api, keyId) };
+}
+
+/** Garage는 비어 있는 버킷만 지운다. */
+export async function deleteBucket(accountId: string, id: string, confirm: string) {
+	const api = client(accountId);
+	const info = await api.bucket(id);
+	if (confirm !== bucketName(info)) throw new AppError(400, 'CONFIRM_MISMATCH', '버킷 이름이 달라 삭제하지 않았습니다.');
+	await api.deleteBucket(id);
+	// 버킷은 이미 지웠으므로, 키 정리에 실패해도 삭제는 성공으로 본다.
+	for (const key of info.keys) await dropIfUnused(api, key.accessKeyId).catch(() => {});
+}

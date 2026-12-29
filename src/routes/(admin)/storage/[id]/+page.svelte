@@ -1,0 +1,217 @@
+<script lang="ts">
+	import { Check, Copy, Gauge, HardDrive, KeyRound, Plus, Trash2 } from '@lucide/svelte';
+	import { enhance } from '$app/forms';
+	import { copyText } from '#lib/clipboard.js';
+	import PageBody from '#lib/components/common/page-body.svelte';
+	import PageHeader from '#lib/components/common/page-header.svelte';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import { formatSize, formatTime } from '#lib/format.js';
+
+	let { data, form } = $props();
+	const bucket = $derived(data.bucket);
+	// 다른 버킷으로 옮기면 화면이 재사용되므로 입력 상태를 되돌린다.
+	const id = $derived(data.bucket.id);
+	let adding = $derived.by(() => {
+		void id;
+		return false;
+	});
+	let confirmName = $derived.by(() => {
+		void id;
+		return '';
+	});
+	const message = $derived(form && 'message' in form ? String(form.message) : '');
+
+	const settings = $derived(
+		form && 'key' in form && form.key
+			? [
+					`S3_ENDPOINT=${data.connection.s3_endpoint}`,
+					`S3_REGION=${data.connection.region}`,
+					`S3_BUCKET=${bucket.name}`,
+					`S3_ACCESS_KEY_ID=${form.key.accessKeyId}`,
+					`S3_SECRET_ACCESS_KEY=${form.key.secretAccessKey}`
+				].join('\n')
+			: ''
+	);
+	let copied = $state(false);
+	async function copy() {
+		if (!(await copyText(settings))) return;
+		copied = true;
+		setTimeout(() => (copied = false), 1500);
+	}
+
+	const stats = $derived([
+		['크기', formatSize(bucket.bytes)],
+		['파일', `${bucket.objects}개`],
+		['용량 제한', bucket.quotas.maxSize ? formatSize(bucket.quotas.maxSize) : '없음'],
+		['만든 날', formatTime(Date.parse(bucket.created))]
+	]);
+	const card = 'rounded-2xl border bg-card p-5 shadow-xs';
+	const tile = 'flex size-11 shrink-0 items-center justify-center rounded-xl';
+	const navy = 'bg-brand-navy text-white ring-1 ring-white/10';
+</script>
+
+<PageHeader title="파일 저장소" crumb={bucket.name} />
+
+<PageBody>
+	<section class={['flex shrink-0 flex-wrap items-center gap-x-8 gap-y-4', card]}>
+		<div class="flex min-w-0 items-center gap-3">
+			<span class={[tile, navy]}><HardDrive class="size-5" /></span>
+			<span class="truncate text-lg font-bold">{bucket.name}</span>
+		</div>
+		<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
+			{#each stats as [label, value] (label)}
+				<div class="border-l pl-3">
+					<dt class="text-xs text-muted-foreground">{label}</dt>
+					<dd class="font-semibold tabular-nums">{value}</dd>
+				</div>
+			{/each}
+		</dl>
+	</section>
+
+	{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+	{#if form && 'saved' in form}<p role="status">용량 제한을 저장했습니다.</p>{/if}
+	{#if form && 'deleted' in form}
+		<p role="status">{form.deleted ? '키를 삭제했습니다.' : '이 버킷의 권한을 해제했습니다. 키는 Garage에 남아 있습니다.'}</p>
+	{/if}
+
+	{#if settings}
+		<section class="flex shrink-0 flex-col gap-3 rounded-2xl border border-brand-orange bg-card p-5">
+			<h2 class="text-base font-bold">새 키</h2>
+			<p>비밀키는 지금 한 번만 보입니다. 앱의 설정에 옮겨 두세요.</p>
+			<pre class="overflow-auto rounded-lg bg-muted p-3 text-xs">{settings}</pre>
+			<Button size="sm" class="self-start" onclick={copy}>
+				{#if copied}<Check />복사했습니다{:else}<Copy />복사{/if}
+			</Button>
+		</section>
+	{/if}
+
+	<section class="flex shrink-0 flex-col gap-3">
+		<div class="flex items-center justify-between gap-2">
+			<h2 class="flex items-center gap-2 text-base font-bold">
+				<KeyRound class="size-4" />S3 키 <span class="text-xs font-normal text-muted-foreground">{bucket.keys.length}개</span>
+			</h2>
+			<Button size="sm" onclick={() => (adding = true)}><Plus />키 만들기</Button>
+		</div>
+		{#if bucket.keys.length}
+			<ul class="grid grid-cols-1 gap-2">
+				{#each bucket.keys as key (key.id)}
+					<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
+						<span class="flex min-w-40 flex-1 flex-col gap-0.5">
+							<span class="truncate font-bold" title={key.name}>{key.name}</span>
+							<code class="truncate text-xs text-muted-foreground">{key.id}</code>
+						</span>
+						<span class="text-xs text-muted-foreground">
+							{key.write ? (key.read ? '읽기 및 쓰기' : '쓰기') : key.read ? '읽기' : '소유'}{key.managed ? '' : ' · 외부에서 만든 키'}
+						</span>
+						<form
+							method="POST"
+							action="?/revoke"
+							class="ml-auto"
+							{@attach enhance(({ cancel }) => {
+								const text = key.managed
+									? `'${key.name}' 키를 삭제할까요? 다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.`
+									: `'${key.name}' 키의 이 버킷 권한을 해제할까요? 키를 쓰는 앱은 이 버킷에 접근하지 못합니다.`;
+								if (!confirm(text)) cancel();
+							})}
+						>
+							<input type="hidden" name="id" value={key.id} />
+							<Button type="submit" size="sm" variant="outline">{key.managed ? '삭제' : '권한 해제'}</Button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">이 버킷을 쓰는 키가 없습니다.</p>
+		{/if}
+	</section>
+
+	<div class="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-2">
+		<section class={['flex flex-col gap-4', card]}>
+			<div class="flex items-center gap-3">
+				<span class={[tile, navy]}><Gauge class="size-5" /></span>
+				<h2 class="text-base font-bold">용량 제한</h2>
+			</div>
+			{#key `${id}:${bucket.quotas.maxSize}:${bucket.quotas.maxObjects}`}
+				<form method="POST" action="?/quotas" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-3">
+					<div class="grid gap-2">
+						<Label for="maxSize">최대 크기(GB)</Label>
+						<Input id="maxSize" name="maxSize" type="number" min="0.001" step="any" placeholder="제한 없음" value={bucket.quotas.maxSize ? bucket.quotas.maxSize / 1024 ** 3 : ''} />
+					</div>
+					<div class="grid gap-2">
+						<Label for="maxObjects">최대 파일 수</Label>
+						<Input id="maxObjects" name="maxObjects" type="number" min="1" step="1" placeholder="제한 없음" value={bucket.quotas.maxObjects ?? ''} />
+					</div>
+					<Button type="submit" variant="outline" class="justify-self-start">저장</Button>
+				</form>
+			{/key}
+		</section>
+
+		<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5">
+			<div class="flex items-center gap-3">
+				<span class={[tile, 'bg-destructive/10 text-destructive']}><Trash2 class="size-5" /></span>
+				<h2 class="text-base font-bold">삭제</h2>
+			</div>
+			<p class="text-muted-foreground">비어 있는 버킷만 지울 수 있습니다. 파일은 앱이나 S3 도구로 먼저 지우세요.</p>
+			<AlertDialog.Root onOpenChange={() => (confirmName = '')}>
+				<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', class: 'mt-auto self-start' })}>
+					<Trash2 />버킷 삭제
+				</AlertDialog.Trigger>
+				<AlertDialog.Content>
+					<form method="POST" action="?/delete" {@attach enhance()} class="grid gap-4">
+						<AlertDialog.Header>
+							<AlertDialog.Title>{bucket.name} 버킷을 삭제할까요?</AlertDialog.Title>
+							<AlertDialog.Description>
+								확인하려면 버킷 이름 <strong>{bucket.name}</strong>을 입력하세요.
+							</AlertDialog.Description>
+						</AlertDialog.Header>
+						<Input name="confirm" bind:value={confirmName} autocomplete="off" aria-label="버킷 이름 확인" />
+						{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+						<AlertDialog.Footer>
+							<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
+							<Button type="submit" variant="destructive" disabled={confirmName !== bucket.name}>삭제</Button>
+						</AlertDialog.Footer>
+					</form>
+				</AlertDialog.Content>
+			</AlertDialog.Root>
+		</section>
+	</div>
+</PageBody>
+
+<Dialog.Root bind:open={adding}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>S3 키 만들기</Dialog.Title>
+			<Dialog.Description>이 버킷에만 권한을 주는 키를 만듭니다.</Dialog.Description>
+		</Dialog.Header>
+		<form
+			method="POST"
+			action="?/issue"
+			{@attach enhance(() => async ({ result, update }) => {
+				if (result.type === 'success') adding = false;
+				await update();
+			})}
+			class="grid gap-4"
+		>
+			<div class="grid gap-2">
+				<Label for="key-name">이름</Label>
+				<Input id="key-name" name="name" autocomplete="off" placeholder="예: blog-server" maxlength={60} required />
+			</div>
+			<div class="grid gap-2">
+				<Label for="key-permission">권한</Label>
+				<NativeSelect id="key-permission" name="permission">
+					<NativeSelectOption value="rw">읽기 및 쓰기</NativeSelectOption>
+					<NativeSelectOption value="ro">읽기</NativeSelectOption>
+				</NativeSelect>
+			</div>
+			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+			<Dialog.Footer>
+				<Button type="submit">만들기</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

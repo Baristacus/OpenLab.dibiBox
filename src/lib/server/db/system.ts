@@ -91,7 +91,17 @@ export const MIGRATIONS: (string | ((db: Database) => void))[] = [
 		last_used_at INTEGER
 	);
 	`,
-	migrateToUuid
+	migrateToUuid,
+	`
+	CREATE TABLE storage_connections (
+		account_id TEXT NOT NULL PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+		s3_endpoint TEXT NOT NULL,
+		region TEXT NOT NULL,
+		admin_url TEXT NOT NULL,
+		admin_token TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	`
 ];
 
 /** system.db의 새 행에 붙이는 ID(UUIDv7). 만든 순서대로 정렬된다. */

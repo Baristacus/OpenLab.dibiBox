@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ExternalLink, HardDrive, LogOut, Plus } from '@lucide/svelte';
+	import { ExternalLink, LogOut, Plus } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import Logo from '#lib/components/logo.svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
@@ -62,44 +62,37 @@
 			<Sidebar.Content class="no-scrollbar scroll-fade gap-0">
 				<Sidebar.Group>
 					<Sidebar.Menu class="gap-2">
+						{const sidebar = Sidebar.useSidebar()}
 						{#each sections as link (link.href)}
 							{@render item(link)}
+							{const children = $derived(
+								link.href === '/databases'
+									? data.databaseNames.map((name) => ({ href: `/databases/${name}`, name }))
+									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.id}`, name: bucket.name }))
+							)}
+							{#if children.length}
+								<Sidebar.MenuSub class="mr-0 ml-5.5 gap-1">
+									{#each children as entry (entry.href)}
+										{const active = $derived(page.url.pathname === entry.href)}
+										<Sidebar.MenuSubItem>
+											<Sidebar.MenuSubButton isActive={active}>
+												{#snippet child({ props })}
+													<a
+														{...props}
+														href={entry.href}
+														title={entry.name}
+														aria-current={active ? 'page' : undefined}
+														onclick={() => sidebar.setOpenMobile(false)}
+													>
+														<span>{entry.name}</span>
+													</a>
+												{/snippet}
+											</Sidebar.MenuSubButton>
+										</Sidebar.MenuSubItem>
+									{/each}
+								</Sidebar.MenuSub>
+							{/if}
 						{/each}
-						{const sidebar = Sidebar.useSidebar()}
-						{#if data.databaseNames.length}
-							<Sidebar.MenuSub class="mr-0 ml-5.5 gap-1">
-								{#each data.databaseNames as name (name)}
-									{const active = $derived(page.url.pathname === `/databases/${name}`)}
-									<Sidebar.MenuSubItem>
-										<Sidebar.MenuSubButton isActive={active}>
-											{#snippet child({ props })}
-												<a
-													{...props}
-													href="/databases/{name}"
-													title={name}
-													aria-current={active ? 'page' : undefined}
-													onclick={() => sidebar.setOpenMobile(false)}
-												>
-													<span>{name}</span>
-												</a>
-											{/snippet}
-										</Sidebar.MenuSubButton>
-									</Sidebar.MenuSubItem>
-								{/each}
-							</Sidebar.MenuSub>
-						{/if}
-						<!-- 아직 화면이 없어 메뉴 자리만 둔다. -->
-						<Sidebar.MenuItem>
-							<Sidebar.MenuButton class="h-10">
-								{#snippet child({ props })}
-									<button {...props} type="button" disabled>
-										<span class={tile}><HardDrive /></span>
-										<span>파일 저장소</span>
-										<span class="ml-auto shrink-0 text-xs text-muted-foreground">준비 중</span>
-									</button>
-								{/snippet}
-							</Sidebar.MenuButton>
-						</Sidebar.MenuItem>
 					</Sidebar.Menu>
 				</Sidebar.Group>
 			</Sidebar.Content>
