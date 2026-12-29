@@ -30,7 +30,7 @@
 
 <PageBody>
 	{#if !data.connection}
-		<section class={['flex w-full max-w-xl shrink-0 flex-col gap-4', card]}>
+		<section class={['flex shrink-0 flex-col gap-4', card]}>
 			<div class="flex items-center gap-3">
 				<span class={tile}><HardDrive class="size-5" /></span>
 				<h2 class="text-base font-bold">Garage 연결</h2>
@@ -38,7 +38,7 @@
 			<p class="text-muted-foreground">
 				Garage v2의 관리 API로 버킷과 키를 만듭니다. 파일은 Garage에 저장되며 dibiBox를 거치지 않습니다.
 			</p>
-			<form method="POST" action="?/connect" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-4">
+			<form method="POST" action="?/connect" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
 				<div class="grid gap-2">
 					<Label for="s3Endpoint">S3 주소</Label>
 					<Input id="s3Endpoint" name="s3Endpoint" type="url" placeholder="https://s3.example.com" autocomplete="off" required />
@@ -61,13 +61,13 @@
 					<Input id="adminToken" name="adminToken" type="password" autocomplete="off" required />
 					<p class="text-xs text-muted-foreground">필요한 권한만 가진 토큰을 만들어 넣습니다. 암호화해 저장합니다.</p>
 				</div>
-				<details>
+				<details class="lg:col-span-2">
 					<summary class="text-muted-foreground">토큰 만드는 명령</summary>
-					<pre class="mt-2 overflow-auto rounded-lg bg-muted p-3 text-xs">garage admin-token create \
+					<pre class="mt-2 rounded-lg bg-muted p-3 text-xs wrap-anywhere whitespace-pre-wrap">garage admin-token create \
   --scope ListBuckets,GetBucketInfo,CreateBucket,UpdateBucket,DeleteBucket,GetKeyInfo,CreateKey,DeleteKey,AllowBucketKey,DenyBucketKey \
   dibibox</pre>
 				</details>
-				{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+				{#if message}<p class="text-destructive lg:col-span-2" role="alert">{message}</p>{/if}
 				<Button type="submit" class="justify-self-start">연결</Button>
 			</form>
 		</section>
