@@ -204,7 +204,7 @@
 			{/if}
 		</Tabs.Content>
 
-		<Tabs.Content value="keys" class="flex flex-col gap-4">
+		<Tabs.Content value="keys" class="flex flex-col gap-6">
 			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} {form} />
 		</Tabs.Content>
 
