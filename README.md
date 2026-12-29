@@ -18,6 +18,8 @@ bun run start
 
 ## 설정 (환경 변수)
 
+[.env.example](.env.example)을 `.env`로 복사해 쓰거나, 셸이나 서비스 설정에서 지정합니다. `.env`는 개발 서버(`bun run dev`)에도 적용됩니다.
+
 | 이름 | 기본값 | 설명 |
 |---|---|---|
 | `PORT` | `30100` | 포트 |
@@ -45,19 +47,15 @@ mkdir -p ~/dibibox-data
 - 빌드 결과(`build/`)에는 서버가 쓰는 패키지가 들어 있지 않습니다. `node_modules`가 있는 이 폴더에서 그대로 실행합니다.
 - 데이터 폴더는 코드 폴더 밖에 둡니다. 다시 받거나 빌드해도 데이터에 손대지 않게 됩니다.
 
-### 2. 설정 값 정하기
+### 2. 설정 파일 만들기
 
-서비스에서는 `bun run start` 대신 **`bun ./build`를 직접 실행합니다.** `bun run`을 거치면 중지할 때 서버 프로세스가 남을 수 있습니다. 직접 실행하면 `bun run start`의 기본값이 적용되지 않으므로 아래 값을 모두 적습니다.
+```bash
+cp .env.example .env
+```
 
-| 이름 | 값 |
-|---|---|
-| `HOST` | `127.0.0.1`(같은 기기의 리버스 프록시를 거칠 때). 다른 기기에서 직접 접속하면 `0.0.0.0` |
-| `PORT` | `30100` |
-| `ORIGIN` | 브라우저 주소창에 넣는 주소 그대로. 예: `https://db.example.com`. 다르면 로그인 같은 폼 전송이 거절됩니다 |
-| `BODY_SIZE_LIMIT` | `512M` |
-| `DIBIBOX_DATA_DIR` | 데이터 폴더의 절대 경로 |
+`.env`를 열어 적어도 `ORIGIN`(브라우저 주소창에 넣는 주소)과 `DIBIBOX_DATA_DIR`(위에서 만든 폴더의 절대 경로)를 고칩니다. 각 값의 뜻은 파일 안에 적혀 있습니다.
 
-bun의 절대 경로는 `command -v bun`으로 확인합니다.
+서비스에서는 `bun run start` 대신 **`bun ./build`를 직접 실행합니다.** `bun run`을 거치면 중지할 때 서버 프로세스가 남을 수 있습니다. 직접 실행해도 작업 폴더의 `.env`는 읽습니다. bun의 절대 경로는 `command -v bun`으로 확인합니다.
 
 ### 3-A. Linux (systemd)
 
@@ -72,11 +70,6 @@ After=network.target
 Type=simple
 User=USER
 WorkingDirectory=/home/USER/dibibox
-Environment=HOST=127.0.0.1
-Environment=PORT=30100
-Environment=ORIGIN=https://db.example.com
-Environment=BODY_SIZE_LIMIT=512M
-Environment=DIBIBOX_DATA_DIR=/home/USER/dibibox-data
 ExecStart=/home/USER/.bun/bin/bun ./build
 Restart=on-failure
 
@@ -113,14 +106,6 @@ sudo systemctl enable --now dibibox
 		<string>/Users/USER/.bun/bin/bun</string>
 		<string>./build</string>
 	</array>
-	<key>EnvironmentVariables</key>
-	<dict>
-		<key>HOST</key><string>127.0.0.1</string>
-		<key>PORT</key><string>30100</string>
-		<key>ORIGIN</key><string>https://db.example.com</string>
-		<key>BODY_SIZE_LIMIT</key><string>512M</string>
-		<key>DIBIBOX_DATA_DIR</key><string>/Users/USER/dibibox-data</string>
-	</dict>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
 	<key>StandardOutPath</key><string>/Users/USER/dibibox-data/server.log</string>
@@ -151,7 +136,7 @@ db.example.com {
 }
 ```
 
-프록시 뒤에서는 접속 주소가 모두 프록시로 보입니다. 로그인 실패 제한이 접속한 사람별로 걸리도록 서비스 설정에 `ADDRESS_HEADER=X-Forwarded-For`를 더합니다. 프록시 없이 직접 받을 때는 넣지 마세요. 누구나 이 헤더를 꾸밀 수 있습니다.
+프록시 뒤에서는 접속 주소가 모두 프록시로 보입니다. 로그인 실패 제한이 접속한 사람별로 걸리도록 `.env`의 `ADDRESS_HEADER=X-Forwarded-For` 줄의 주석을 풉니다. 프록시 없이 직접 받을 때는 넣지 마세요. 누구나 이 헤더를 꾸밀 수 있습니다.
 
 ### 5. 첫 계정 만들기
 
