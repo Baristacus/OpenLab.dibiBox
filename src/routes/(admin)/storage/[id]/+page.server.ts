@@ -3,11 +3,13 @@ import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
 import { createKey, deleteBucket, getBucket, getConnection, removeKey, setQuotas } from '#lib/server/storage/index.ts';
 
-export const load = async ({ locals, params }) => {
-	const connection = getConnection(locals.account!.id);
-	if (!connection) redirect(303, '/storage');
+/** 로컬 버킷의 S3 주소는 dibiBox 주소 그대로다. 리전은 아무 값이나 받는다. */
+export const load = async ({ locals, params, url }) => {
 	try {
-		return { connection, bucket: await getBucket(locals.account!.id, params.id) };
+		const bucket = await getBucket(locals.account!.id, params.id);
+		const connection =
+			bucket.storage === 'local' ? { s3_endpoint: url.origin, region: 'us-east-1' } : getConnection(locals.account!.id)!;
+		return { connection, bucket };
 	} catch (cause) {
 		if (cause instanceof AppError) error(cause.status, cause.message);
 		throw cause;

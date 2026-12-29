@@ -26,7 +26,7 @@ bun run start
 | `HOST`                     | `127.0.0.1`              | 받는 주소. 바깥에서 접속하려면 바꿉니다                                     |
 | `ORIGIN`                   | `http://127.0.0.1:$PORT` | 브라우저에서 접속하는 주소. 도메인이나 다른 IP로 접속하면 반드시 지정합니다 |
 | `DIBIBOX_DATA_DIR`         | `./data`                 | 데이터 폴더                                                                 |
-| `BODY_SIZE_LIMIT`          | `512M`                   | 복원 파일 등 요청 크기 상한                                                 |
+| `BODY_SIZE_LIMIT`          | `512M`                   | 요청 하나의 크기 상한(복원 파일, 로컬 저장소 업로드)                        |
 | `DIBIBOX_QUERY_TIMEOUT_MS` | `10000`                  | SQL 하나(`/batch`는 묶음 전체)의 실행 시간 제한(밀리초)                     |
 
 바깥에 열 때는 HTTPS를 앞에 두고, 첫 계정을 먼저 만든 뒤에 여세요.
@@ -168,12 +168,41 @@ sudo systemctl start dibibox
 ## 데이터와 백업
 
 - `data/system.db`: 계정, DB 목록, 키 해시, 로그인 세션, OAuth 연결, 패스키 공개키, 저장소 연결
-- `data/secret.key`: 저장소 관리 토큰을 암호화하는 키. 없어지면 저장소를 다시 연결해야 합니다
+- `data/secret.key`: 저장소 관리 토큰과 로컬 저장소 비밀키를 암호화하는 키. 없어지면 Garage를 다시 연결하고 로컬 저장소 키를 새로 만들어야 합니다
+- `data/_files`: 로컬 저장소의 파일 (암호화하지 않습니다). 파일 이름과 목록은 `system.db`에 있어 둘을 함께 백업해야 합니다
 - `data/{계정명}/{디비이름}.db`: DB 파일 (암호화하지 않습니다)
 
 DB 하나는 관리 화면에서 받고 되돌립니다. 전체를 옮길 때는 서버를 끄고 데이터 폴더를 통째로 복사합니다.
 
-## 파일 저장소 (Garage)
+## 파일 저장소
+
+관리 화면의 **파일 저장소**에서 버킷, S3 키, 용량 제한을 관리합니다. 버킷은 **로컬**(기본)에 만들고, Garage를 연결하면 **Garage**에도 만들 수 있습니다.
+
+### 로컬 저장소
+
+파일을 dibiBox 서버의 `data/_files`에 저장하고, dibiBox 주소 그대로 S3 API를 엽니다. 버킷 화면에서 키를 만들면 앱에 넣을 설정값이 나옵니다.
+
+```ts
+const s3 = new Bun.S3Client({
+	endpoint: process.env.S3_ENDPOINT,
+	region: process.env.S3_REGION,
+	bucket: process.env.S3_BUCKET,
+	accessKeyId: process.env.S3_ACCESS_KEY_ID,
+	secretAccessKey: process.env.S3_SECRET_ACCESS_KEY
+});
+await s3.write('images/logo.png', file);
+const url = s3.presign('images/logo.png', { expiresIn: 3600 });
+```
+
+- 경로 방식(`주소/버킷/이름`)만 받습니다. 도구에 따라 path style 설정을 켭니다.
+- 지원: 올리기, 받기(범위 지정), 삭제, 목록, 나눠 올리기, 같은 버킷 안의 복사, 기한이 있는 주소(presigned URL, 최대 7일). `rclone`, `mc`, Bun의 `S3Client`로 확인했습니다.
+- 지원하지 않음: ACL, 공개 버킷, 버전 관리, 태그, 버킷 정책. 파일은 키나 presigned URL로만 읽습니다.
+- 받은 파일은 `Content-Security-Policy: sandbox`를 붙여 내보냅니다. 올린 HTML이 dibiBox 화면을 건드리지 못하게 하려는 것입니다.
+- 요청 하나의 크기는 `BODY_SIZE_LIMIT`(기본 512M)까지입니다. 더 큰 파일은 나눠 올립니다. 리버스 프록시를 쓰면 프록시의 업로드 크기 제한도 확인하세요.
+- 버킷 이름은 서버 전체에서 하나여야 하고, `api`, `databases`, `storage`처럼 화면 주소와 겹치는 이름은 쓸 수 없습니다.
+- 끝내지 않은 나눠 올리기는 7일이 지나면, 같은 버킷에서 다음 나눠 올리기를 시작할 때 지웁니다.
+
+### Garage
 
 [Garage](https://garagehq.deuxfleurs.fr) v2를 연결하면 관리 화면의 **파일 저장소**에서 버킷, S3 키, 용량 제한을 관리합니다. 파일은 Garage에 저장하며 dibiBox를 거치지 않습니다. 앱은 화면에서 만든 키로 Garage의 S3 API를 직접 씁니다.
 

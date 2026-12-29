@@ -1,22 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
-import { AppError } from '#lib/server/errors.ts';
-import { connect, createBucket, disconnect, getConnection, listBuckets, type Bucket } from '#lib/server/storage/index.ts';
+import { connect, createBucket, disconnect, getConnection, listBuckets } from '#lib/server/storage/index.ts';
 
-export const load = async ({ locals }) => {
-	const connection = getConnection(locals.account!.id);
-	let buckets: Bucket[] = [];
-	let problem = '';
-	if (connection) {
-		try {
-			buckets = await listBuckets(locals.account!.id);
-		} catch (error) {
-			if (!(error instanceof AppError)) throw error;
-			problem = error.message;
-		}
-	}
-	return { connection, buckets, problem };
-};
+export const load = async ({ locals }) => ({
+	connection: getConnection(locals.account!.id),
+	...(await listBuckets(locals.account!.id))
+});
 
 export const actions = {
 	connect: async ({ request, locals }) => {
@@ -37,8 +26,10 @@ export const actions = {
 		return { disconnected: true };
 	},
 	create: async ({ request, locals }) => {
-		const name = String((await request.formData()).get('name') ?? '').trim();
-		const result = await attempt(async () => ({ id: await createBucket(locals.account!.id, name) }));
+		const form = await request.formData();
+		const name = String(form.get('name') ?? '').trim();
+		const target = form.get('target') === 'garage' ? 'garage' : 'local';
+		const result = await attempt(async () => ({ id: await createBucket(locals.account!.id, name, target) }));
 		if ('status' in result) return result;
 		redirect(303, `/storage/${result.id}`);
 	}

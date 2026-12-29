@@ -2,9 +2,13 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { readSession } from '#lib/server/auth/index.ts';
 import { handleOAuth } from '#lib/server/oauth/http.ts';
+import { handleS3 } from '#lib/server/s3/http.ts';
 import { isCrossSiteForm } from '#lib/server/origin.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
+	// S3 서명이 있는 요청은 로컬 저장소가 받는다. 서명만 믿으며 로그인 세션은 보지 않는다.
+	const s3 = await handleS3(event.request, event.url);
+	if (s3) return s3;
 	// 앱이 직접 부르는 OAuth 주소는 Origin이 없으므로 출처 검사보다 먼저 처리한다.
 	const oauth = await handleOAuth(event.request, event.url);
 	if (oauth) return oauth;

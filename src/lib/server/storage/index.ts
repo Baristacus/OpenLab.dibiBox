@@ -2,6 +2,7 @@ import { systemDb } from '../db/system.ts';
 import { AppError } from '../errors.ts';
 import { seal, unseal } from '../secrets.ts';
 import { garage, type BucketInfo, type Permissions } from './garage.ts';
+import * as local from './local.ts';
 
 export interface Connection {
 	s3_endpoint: string;
@@ -67,18 +68,21 @@ const bucketName = (bucket: { id: string; globalAliases: string[] }) => bucket.g
 
 /** 사이드바에 쓴다. Garage가 느려도 화면이 기다리지 않게 짧게 끊는다. */
 export async function bucketNames(accountId: string) {
-	if (!row(accountId)) return [];
-	try {
-		const buckets = await client(accountId, 2000).listBuckets();
-		return buckets.map((b) => ({ id: b.id, name: bucketName(b) })).sort((a, b) => a.name.localeCompare(b.name));
-	} catch {
-		return [];
+	let remote: { id: string; name: string }[] = [];
+	if (row(accountId)) {
+		try {
+			remote = (await client(accountId, 2000).listBuckets()).map((b) => ({ id: b.id, name: bucketName(b) }));
+		} catch {
+			// 접속하지 못해도 로컬 버킷은 보여 준다.
+		}
 	}
+	return [...local.names(accountId), ...remote].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function view(info: BucketInfo) {
 	const allowed = info.keys.filter((k) => k.permissions.read || k.permissions.write || k.permissions.owner);
 	return {
+		storage: 'garage' as 'local' | 'garage',
 		id: info.id,
 		name: bucketName(info),
 		created: info.created,
@@ -96,24 +100,38 @@ function view(info: BucketInfo) {
 }
 export type Bucket = ReturnType<typeof view>;
 
+const byName = (a: Bucket, b: Bucket) => a.name.localeCompare(b.name);
+
+/** 로컬과 Garage의 버킷. Garage에 접속하지 못하면 로컬만 담고 이유를 함께 돌려준다. */
 export async function listBuckets(accountId: string) {
-	const api = client(accountId);
-	const list = await api.listBuckets();
-	const buckets = await Promise.all(list.map(async (b) => view(await api.bucket(b.id))));
-	return buckets.sort((a, b) => a.name.localeCompare(b.name));
+	const buckets: Bucket[] = local.listBuckets(accountId);
+	let problem = '';
+	if (row(accountId)) {
+		try {
+			const api = client(accountId);
+			const list = await api.listBuckets();
+			buckets.push(...(await Promise.all(list.map(async (b) => view(await api.bucket(b.id))))));
+		} catch (error) {
+			if (!(error instanceof AppError)) throw error;
+			problem = error.message;
+		}
+	}
+	return { buckets: buckets.sort(byName), problem };
 }
 
-export const getBucket = async (accountId: string, id: string) => view(await client(accountId).bucket(id));
+export const getBucket = async (accountId: string, id: string): Promise<Bucket> =>
+	local.findBucket(accountId, id) ? local.getBucket(accountId, id) : view(await client(accountId).bucket(id));
 
-export async function createBucket(accountId: string, name: string) {
+export async function createBucket(accountId: string, name: string, target: 'local' | 'garage' = 'local') {
 	if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name))
 		throw invalid('버킷 이름은 영문 소문자, 숫자, 하이픈, 점으로 3~63자이며 글자나 숫자로 시작하고 끝납니다.');
-	return (await client(accountId).createBucket(name)).id;
+	return target === 'local' ? local.createBucket(accountId, name) : (await client(accountId).createBucket(name)).id;
 }
 
 export async function setQuotas(accountId: string, id: string, quotas: BucketInfo['quotas']) {
 	for (const value of Object.values(quotas))
 		if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) throw invalid('용량 제한은 0보다 큰 수이거나 비워 둡니다.');
+	if (local.findBucket(accountId, id)) return local.setQuotas(accountId, id, quotas);
 	await client(accountId).setQuotas(id, quotas);
 }
 
@@ -121,6 +139,7 @@ export async function setQuotas(accountId: string, id: string, quotas: BucketInf
 export async function createKey(accountId: string, bucketId: string, label: string, write: boolean) {
 	const name = label.trim();
 	if (!name || name.length > 60) throw invalid('키 이름은 1~60자입니다.');
+	if (local.findBucket(accountId, bucketId)) return local.createKey(accountId, bucketId, name, write);
 	const api = client(accountId);
 	await api.bucket(bucketId);
 	const key = await api.createKey(PREFIX + name);
@@ -144,13 +163,15 @@ async function dropIfUnused(api: ReturnType<typeof garage>, keyId: string) {
 }
 
 export async function removeKey(accountId: string, bucketId: string, keyId: string) {
+	if (local.findBucket(accountId, bucketId)) return local.removeKey(accountId, bucketId, keyId);
 	const api = client(accountId);
 	await api.deny(bucketId, keyId, ALL);
 	return { deleted: await dropIfUnused(api, keyId) };
 }
 
-/** Garage는 비어 있는 버킷만 지운다. */
+/** 비어 있는 버킷만 지운다. */
 export async function deleteBucket(accountId: string, id: string, confirm: string) {
+	if (local.findBucket(accountId, id)) return local.deleteBucket(accountId, id, confirm);
 	const api = client(accountId);
 	const info = await api.bucket(id);
 	if (confirm !== bucketName(info)) throw new AppError(400, 'CONFIRM_MISMATCH', '버킷 이름이 달라 삭제하지 않았습니다.');

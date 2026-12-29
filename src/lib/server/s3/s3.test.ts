@@ -1,0 +1,167 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createHash, createHmac } from 'node:crypto';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { systemDb } from '../db/system.ts';
+import * as storage from '../storage/index.ts';
+import { chunkSignature, verify, type Signature } from './auth.ts';
+import { handleS3 } from './http.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'dibibox-s3-'));
+const previous = process.env.DIBIBOX_DATA_DIR;
+const server = Bun.serve({
+	port: 0,
+	hostname: '127.0.0.1',
+	fetch: async (request) => (await handleS3(request, new URL(request.url))) ?? new Response('app', { status: 404 })
+});
+const origin = `http://127.0.0.1:${server.port}`;
+let bucketId = '';
+let rw: { accessKeyId: string; secretAccessKey: string };
+let ro: typeof rw;
+
+const client = (key = rw, bucket = 'photos') => new Bun.S3Client({ ...key, bucket, endpoint: origin, region: 'us-east-1' });
+const files = () => readdirSync(join(dir, '_files', bucketId));
+
+beforeAll(async () => {
+	process.env.DIBIBOX_DATA_DIR = dir;
+	systemDb().run("INSERT INTO accounts VALUES ('1', 'tester', 'x', 0)");
+	bucketId = await storage.createBucket('1', 'photos');
+	rw = await storage.createKey('1', bucketId, 'app', true);
+	ro = await storage.createKey('1', bucketId, 'reader', false);
+});
+afterAll(async () => {
+	await server.stop(true);
+	process.env.DIBIBOX_DATA_DIR = previous;
+	rmSync(dir, { recursive: true, force: true });
+});
+
+/** 조각 서명 업로드를 직접 만든다. AWS SDK가 큰 본문에 쓰는 방식이다. */
+function chunked(path: string, content: string, { tamper = false, truncate = false } = {}) {
+	const date = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+	const scope = `${date.slice(0, 8)}/us-east-1/s3/aws4_request`;
+	const headers: Record<string, string> = {
+		host: `127.0.0.1:${server.port}`,
+		'x-amz-content-sha256': 'STREAMING-AWS4-HMAC-SHA256-PAYLOAD',
+		'x-amz-date': date,
+		'x-amz-decoded-content-length': String(Buffer.byteLength(content))
+	};
+	const names = Object.keys(headers).sort();
+	const hmac = (key: string | Buffer, data: string) => createHmac('sha256', key).update(data).digest();
+	const sha = (data: string) => createHash('sha256').update(data).digest('hex');
+	const signingKey = hmac(hmac(hmac(hmac(`AWS4${rw.secretAccessKey}`, date.slice(0, 8)), 'us-east-1'), 's3'), 'aws4_request');
+	const canonical = ['PUT', path, '', ...names.map((n) => `${n}:${headers[n]}`), '', names.join(';'), headers['x-amz-content-sha256']].join('\n');
+	const signature = hmac(signingKey, ['AWS4-HMAC-SHA256', date, scope, sha(canonical)].join('\n')).toString('hex');
+	const auth = { signingKey, date, scope } as Signature;
+	const first = chunkSignature(auth, signature, sha(content));
+	const last = chunkSignature(auth, first, sha(''));
+	const sent = tamper ? content.replace(/^./, '!') : content;
+	let body = `${Buffer.byteLength(content).toString(16)};chunk-signature=${first}\r\n${sent}\r\n`;
+	if (!truncate) body += `0;chunk-signature=${last}\r\n\r\n`;
+	headers.authorization = `AWS4-HMAC-SHA256 Credential=${rw.accessKeyId}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`;
+	return fetch(origin + path, { method: 'PUT', headers, body });
+}
+
+describe('local storage S3 API', () => {
+	test('writes, reads, lists and deletes with a real client', async () => {
+		const s3 = client();
+		await s3.write('a/hello world+1.txt', '안녕', { type: 'text/plain' });
+		await s3.write('a/b/deep.txt', 'deep');
+		await s3.write('top.txt', '0123456789');
+		expect(await s3.file('a/hello world+1.txt').text()).toBe('안녕');
+		expect(await s3.file('top.txt').slice(2, 5).text()).toBe('234');
+		expect(await s3.stat('top.txt')).toMatchObject({ size: 10, etag: `"${createHash('md5').update('0123456789').digest('hex')}"` });
+		const grouped = await s3.list({ delimiter: '/' });
+		expect(grouped.contents?.map((o) => o.key)).toEqual(['top.txt']);
+		expect(grouped.commonPrefixes?.map((p) => p.prefix)).toEqual(['a/']);
+
+		// 한 개씩 넘겨도 빠지거나 겹치지 않는다.
+		const seen: string[] = [];
+		let token: string | undefined;
+		do {
+			const page = await s3.list({ prefix: 'a/', delimiter: '/', maxKeys: 1, continuationToken: token });
+			seen.push(...(page.contents?.map((o) => o.key) ?? []), ...(page.commonPrefixes?.map((p) => p.prefix) ?? []));
+			token = page.nextContinuationToken;
+		} while (token);
+		expect(seen).toEqual(['a/b/', 'a/hello world+1.txt']);
+
+		await s3.delete('top.txt');
+		expect(await s3.exists('top.txt')).toBe(false);
+		expect(files()).toHaveLength(2);
+	});
+
+	test('multipart upload', async () => {
+		const part = 5 * 1024 * 1024;
+		const writer = client().file('big.bin').writer({ partSize: part });
+		const data = Buffer.alloc(part * 2 + 10, 7);
+		writer.write(data);
+		await writer.end();
+		expect(Buffer.from(await client().file('big.bin').arrayBuffer()).equals(data)).toBe(true);
+		expect((await client().stat('big.bin')).etag).toEndWith('-3"');
+		expect(files()).toHaveLength(3);
+		expect(systemDb().query('SELECT * FROM local_uploads').all()).toHaveLength(0);
+	});
+
+	test('presigned URLs work until they expire or change', async () => {
+		const url = client().presign('via-url.html', { method: 'PUT', expiresIn: 60 });
+		expect((await fetch(url, { method: 'PUT', body: '<script>1</script>' })).status).toBe(200);
+		const got = await fetch(client().presign('via-url.html', { expiresIn: 60 }));
+		expect(await got.text()).toBe('<script>1</script>');
+		// 올린 파일이 dibiBox 주소에서 실행되지 않는다.
+		expect(got.headers.get('content-security-policy')).toBe('sandbox');
+		expect((await fetch(url.replace('via-url', 'other'), { method: 'PUT', body: 'x' })).status).toBe(403);
+		const read = new Request(client().presign('via-url.html', { expiresIn: 60 }));
+		expect(() => verify(read, new URL(read.url), () => rw.secretAccessKey, Date.now() + 120_000)).toThrow('기한');
+	});
+
+	test('rejects wrong secrets, read-only writes and other buckets', async () => {
+		await expect(client({ ...rw, secretAccessKey: 'wrong' }).write('x', 'x')).rejects.toMatchObject({ code: 'SignatureDoesNotMatch' });
+		await expect(client(ro).write('x', 'x')).rejects.toMatchObject({ code: 'AccessDenied' });
+		await expect(client(ro).delete('big.bin')).rejects.toMatchObject({ code: 'AccessDenied' });
+		expect(await client(ro).file('a/b/deep.txt').text()).toBe('deep');
+		await storage.createBucket('1', 'secret-bucket');
+		await expect(client(rw, 'secret-bucket').write('x', 'x')).rejects.toMatchObject({ code: 'AccessDenied' });
+		// 서명이 없으면 S3 요청으로 다루지 않는다.
+		expect(await (await fetch(`${origin}/photos/big.bin`)).text()).toBe('app');
+		// 모르는 하위 요청은 파일을 덮어쓰지 않는다.
+		expect((await fetch(client().presign('a/b/deep.txt', { method: 'PUT' }) + '&acl=', { method: 'PUT', body: 'x' })).status).toBe(403);
+	});
+
+	test('chunked uploads are verified and leave nothing behind when wrong', async () => {
+		expect((await chunked('/photos/chunk.txt', 'chunked body')).status).toBe(200);
+		expect(await client().file('chunk.txt').text()).toBe('chunked body');
+		const before = files().length;
+		expect((await chunked('/photos/bad.txt', 'chunked body', { tamper: true })).status).toBe(403);
+		expect((await chunked('/photos/cut.txt', 'chunked body', { truncate: true })).status).toBe(400);
+		expect(await client().exists('bad.txt')).toBe(false);
+		expect(files()).toHaveLength(before);
+	});
+
+	test('quotas stop uploads and only empty buckets are removed', async () => {
+		const id = await storage.createBucket('1', 'small');
+		const key = await storage.createKey('1', id, 'app', true);
+		const s3 = client(key, 'small');
+		await storage.setQuotas('1', id, { maxSize: 10, maxObjects: 2 });
+		await s3.write('a', '12345678');
+		await expect(s3.write('b', '123')).rejects.toMatchObject({ code: 'QuotaExceeded' });
+		// 같은 이름을 바꿀 때는 이전 크기를 빼고 센다.
+		await s3.write('a', '1234567890');
+		await s3.write('a', '1');
+		await s3.write('b', '2');
+		await expect(s3.write('c', '3')).rejects.toMatchObject({ code: 'QuotaExceeded' });
+		expect(await storage.getBucket('1', id)).toMatchObject({ storage: 'local', objects: 2, bytes: 2 });
+		await expect(storage.deleteBucket('1', id, 'small')).rejects.toMatchObject({ code: 'BUCKET_NOT_EMPTY' });
+		await s3.delete('a');
+		await s3.delete('b');
+		await storage.deleteBucket('1', id, 'small');
+		await expect(s3.write('a', '1')).rejects.toMatchObject({ code: 'InvalidAccessKeyId' });
+	});
+
+	test('names that collide with app routes or another account are refused', async () => {
+		await expect(storage.createBucket('1', 'databases')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		systemDb().run("INSERT INTO accounts VALUES ('2', 'other', 'x', 0)");
+		await expect(storage.createBucket('2', 'photos')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		await expect(storage.getBucket('2', bucketId)).rejects.toMatchObject({ code: 'STORAGE_NOT_CONNECTED' });
+		await expect(storage.removeKey('2', bucketId, rw.accessKeyId)).rejects.toMatchObject({ code: 'STORAGE_NOT_CONNECTED' });
+	});
+});

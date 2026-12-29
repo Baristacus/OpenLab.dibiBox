@@ -8,33 +8,85 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { formatSize } from '#lib/format.js';
 
 	let { data, form } = $props();
 	let creating = $state(false);
 	const message = $derived(form && 'message' in form ? String(form.message) : '');
+	const connecting = $derived(!!message && !creating);
 	const card = 'rounded-2xl border bg-card p-5 shadow-xs';
 	const tile = 'flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10';
 </script>
 
-<PageHeader
-	title="파일 저장소"
-	description={data.connection ? `Garage 버킷 ${data.buckets.length}개` : 'Garage 저장소를 연결해 버킷과 키를 관리합니다'}
->
+<PageHeader title="파일 저장소" description="버킷 {data.buckets.length}개">
 	{#snippet actions()}
-		{#if data.connection && !data.problem}
-			<Button size="sm" onclick={() => (creating = true)}><Plus />새 버킷</Button>
-		{/if}
+		<Button size="sm" onclick={() => (creating = true)}><Plus />새 버킷</Button>
 	{/snippet}
 </PageHeader>
 
 <PageBody>
-	{#if !data.connection}
-		<section class={['flex shrink-0 flex-col gap-4', card]}>
-			<div class="flex items-center gap-3">
+	{#if data.problem}<p class="text-destructive" role="alert">Garage: {data.problem}</p>{/if}
+	{#if data.buckets.length}
+		<ul class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+			{#each data.buckets as bucket (bucket.id)}
+				<li>
+					<a
+						href="/storage/{bucket.id}"
+						class="group flex h-full flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition-colors hover:border-brand-orange/60 focus-visible:border-brand-orange"
+					>
+						<div class="flex items-center gap-3">
+							<span class={tile}><HardDrive class="size-5" /></span>
+							<span class="truncate text-base font-bold" title={bucket.name}>{bucket.name}</span>
+							<span class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{bucket.storage === 'local' ? '로컬' : 'Garage'}</span>
+							<ChevronRight class="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-orange" />
+						</div>
+						<div class="flex gap-4 text-muted-foreground">
+							<span>파일 {bucket.objects}개</span>
+							<span class="flex items-center gap-1.5"><KeyRound class="size-4" />키 {bucket.keys.length}개</span>
+						</div>
+						<div class="flex items-end justify-between gap-2 border-t pt-3">
+							<span class="text-lg font-semibold tabular-nums">{formatSize(bucket.bytes)}</span>
+							<span class="text-xs text-muted-foreground">
+								{bucket.quotas.maxSize ? `제한 ${formatSize(bucket.quotas.maxSize)}` : '용량 제한 없음'}
+							</span>
+						</div>
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<EmptyState icon={HardDrive} message="버킷이 없습니다. 오른쪽 위의 '새 버킷'으로 만드세요." />
+	{/if}
+
+
+	{#if data.connection}
+		<section class={['mt-auto flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3', card]}>
+			<dl class="grid min-w-0 grow gap-1 text-xs">
+				<div class="flex gap-2"><dt class="w-16 shrink-0 text-muted-foreground">S3 주소</dt><dd class="truncate">{data.connection.s3_endpoint}</dd></div>
+				<div class="flex gap-2"><dt class="w-16 shrink-0 text-muted-foreground">관리 API</dt><dd class="truncate">{data.connection.admin_url}</dd></div>
+				<div class="flex gap-2"><dt class="w-16 shrink-0 text-muted-foreground">리전</dt><dd>{data.connection.region}</dd></div>
+			</dl>
+			<form
+				method="POST"
+				action="?/disconnect"
+				{@attach enhance(({ cancel }) => {
+					if (!confirm('연결을 끊을까요? Garage의 버킷, 파일, 키는 그대로 남습니다.')) cancel();
+				})}
+			>
+				<Button type="submit" size="sm" variant="outline"><Unplug />연결 끊기</Button>
+			</form>
+		</section>
+	{:else}
+		<details class={['mt-auto shrink-0', card]} open={connecting}>
+			<summary class="flex cursor-pointer items-center gap-3">
 				<span class={tile}><HardDrive class="size-5" /></span>
-				<h2 class="text-base font-bold">Garage 연결</h2>
-			</div>
+				<span class="flex flex-col">
+					<span class="text-base font-bold">Garage 연결 (선택)</span>
+					<span class="text-xs text-muted-foreground">연결하면 버킷을 Garage에도 만들 수 있습니다. 지금 버킷은 그대로 남습니다.</span>
+				</span>
+			</summary>
+			<div class="mt-4 flex flex-col gap-4">
 			<p class="text-muted-foreground">
 				Garage v2의 관리 API로 버킷과 키를 만듭니다. 파일은 Garage에 저장되며 dibiBox를 거치지 않습니다.
 			</p>
@@ -70,56 +122,8 @@
 				{#if message}<p class="text-destructive lg:col-span-2" role="alert">{message}</p>{/if}
 				<Button type="submit" class="justify-self-start">연결</Button>
 			</form>
-		</section>
-	{:else}
-		{#if data.problem}<p class="text-destructive" role="alert">{data.problem}</p>{/if}
-		{#if data.buckets.length}
-			<ul class="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-				{#each data.buckets as bucket (bucket.id)}
-					<li>
-						<a
-							href="/storage/{bucket.id}"
-							class="group flex h-full flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition-colors hover:border-brand-orange/60 focus-visible:border-brand-orange"
-						>
-							<div class="flex items-center gap-3">
-								<span class={tile}><HardDrive class="size-5" /></span>
-								<span class="truncate text-base font-bold" title={bucket.name}>{bucket.name}</span>
-								<ChevronRight class="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-orange" />
-							</div>
-							<div class="flex gap-4 text-muted-foreground">
-								<span>파일 {bucket.objects}개</span>
-								<span class="flex items-center gap-1.5"><KeyRound class="size-4" />키 {bucket.keys.length}개</span>
-							</div>
-							<div class="flex items-end justify-between gap-2 border-t pt-3">
-								<span class="text-lg font-semibold tabular-nums">{formatSize(bucket.bytes)}</span>
-								<span class="text-xs text-muted-foreground">
-									{bucket.quotas.maxSize ? `제한 ${formatSize(bucket.quotas.maxSize)}` : '용량 제한 없음'}
-								</span>
-							</div>
-						</a>
-					</li>
-				{/each}
-			</ul>
-		{:else if !data.problem}
-			<EmptyState icon={HardDrive} message="버킷이 없습니다. 오른쪽 위의 '새 버킷'으로 만드세요." />
-		{/if}
-
-		<section class={['mt-auto flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3', card]}>
-			<dl class="grid min-w-0 grow gap-1 text-xs">
-				<div class="flex gap-2"><dt class="w-16 shrink-0 text-muted-foreground">S3 주소</dt><dd class="truncate">{data.connection.s3_endpoint}</dd></div>
-				<div class="flex gap-2"><dt class="w-16 shrink-0 text-muted-foreground">관리 API</dt><dd class="truncate">{data.connection.admin_url}</dd></div>
-				<div class="flex gap-2"><dt class="w-16 shrink-0 text-muted-foreground">리전</dt><dd>{data.connection.region}</dd></div>
-			</dl>
-			<form
-				method="POST"
-				action="?/disconnect"
-				{@attach enhance(({ cancel }) => {
-					if (!confirm('연결을 끊을까요? Garage의 버킷, 파일, 키는 그대로 남습니다.')) cancel();
-				})}
-			>
-				<Button type="submit" size="sm" variant="outline"><Unplug />연결 끊기</Button>
-			</form>
-		</section>
+			</div>
+		</details>
 	{/if}
 </PageBody>
 
@@ -130,6 +134,15 @@
 			<Dialog.Description>영문 소문자, 숫자, 하이픈(-), 점(.)으로 3~63자입니다.</Dialog.Description>
 		</Dialog.Header>
 		<form method="POST" action="?/create" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-4">
+			{#if data.connection && !data.problem}
+				<div class="grid gap-2">
+					<Label for="bucket-target">저장 위치</Label>
+					<NativeSelect id="bucket-target" name="target">
+						<NativeSelectOption value="local">로컬 (dibiBox 서버)</NativeSelectOption>
+						<NativeSelectOption value="garage">Garage</NativeSelectOption>
+					</NativeSelect>
+				</div>
+			{/if}
 			<div class="grid gap-2">
 				<Label for="bucket-name">이름</Label>
 				<Input id="bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />

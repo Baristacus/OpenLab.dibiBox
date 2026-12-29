@@ -35,14 +35,14 @@ describe('storage', () => {
 	});
 
 	test('buckets, quotas and keys', async () => {
-		await expect(storage.createBucket('1', 'A!')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
-		const id = await storage.createBucket('1', 'blog-images');
-		await expect(storage.createBucket('1', 'blog-images')).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
+		await expect(storage.createBucket('1', 'A!', 'garage')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		const id = await storage.createBucket('1', 'blog-images', 'garage');
+		await expect(storage.createBucket('1', 'blog-images', 'garage')).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
 		await storage.setQuotas('1', id, { maxSize: 1024, maxObjects: null });
 		await expect(storage.setQuotas('1', id, { maxSize: -1, maxObjects: null })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
 		const made = await storage.createKey('1', id, 'web', false);
 		expect(made.secretAccessKey).toHaveLength(64);
-		expect((await storage.listBuckets('1'))[0]).toMatchObject({
+		expect((await storage.listBuckets('1')).buckets[0]).toMatchObject({
 			name: 'blog-images',
 			quotas: { maxSize: 1024, maxObjects: null },
 			keys: [{ name: 'web', managed: true, read: true, write: false }]
@@ -53,8 +53,8 @@ describe('storage', () => {
 	});
 
 	test('never deletes keys it did not make or still uses', async () => {
-		const id = (await storage.listBuckets('1'))[0].id;
-		const other = await storage.createBucket('1', 'other');
+		const id = (await storage.listBuckets('1')).buckets[0].id;
+		const other = await storage.createBucket('1', 'other', 'garage');
 		fake.keys.set('GKexternal', { name: 'my-app', secret: 's' });
 		fake.grants.set(`${id}:GKexternal`, { read: true, write: true, owner: false });
 		const shared = await storage.createKey('1', id, 'shared', true);
@@ -65,7 +65,7 @@ describe('storage', () => {
 	});
 
 	test('deletes only empty buckets with the right name', async () => {
-		const [bucket] = await storage.listBuckets('1');
+		const [bucket] = (await storage.listBuckets('1')).buckets;
 		await expect(storage.deleteBucket('1', bucket.id, 'wrong')).rejects.toMatchObject({ code: 'CONFIRM_MISMATCH' });
 		fake.buckets.get(bucket.id)!.objects = 1;
 		await expect(storage.deleteBucket('1', bucket.id, bucket.name)).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
@@ -82,6 +82,6 @@ describe('storage', () => {
 		expect(storage.getConnection('1')).toBeNull();
 		expect(await storage.bucketNames('1')).toEqual([]);
 		expect(fake.buckets.size).toBe(count);
-		await expect(storage.listBuckets('1')).rejects.toMatchObject({ code: 'STORAGE_NOT_CONNECTED' });
+		expect(await storage.listBuckets('1')).toEqual({ buckets: [], problem: '' });
 	});
 });

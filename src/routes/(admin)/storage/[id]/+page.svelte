@@ -62,6 +62,7 @@
 		<div class="flex min-w-0 items-center gap-3">
 			<span class={[tile, navy]}><HardDrive class="size-5" /></span>
 			<span class="truncate text-lg font-bold">{bucket.name}</span>
+			<span class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{bucket.storage === 'local' ? '로컬' : 'Garage'}</span>
 		</div>
 		<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
 			{#each stats as [label, value] (label)}
@@ -114,7 +115,7 @@
 							class="ml-auto"
 							{@attach enhance(({ cancel }) => {
 								const text = key.managed
-									? `'${key.name}' 키를 삭제할까요? 다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.`
+									? `'${key.name}' 키를 삭제할까요?${bucket.storage === 'garage' ? ' 다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.' : ''}`
 									: `'${key.name}' 키의 이 버킷 권한을 해제할까요? 키를 쓰는 앱은 이 버킷에 접근하지 못합니다.`;
 								if (!confirm(text)) cancel();
 							})}

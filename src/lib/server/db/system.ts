@@ -101,6 +101,49 @@ export const MIGRATIONS: (string | ((db: Database) => void))[] = [
 		admin_token TEXT NOT NULL,
 		created_at INTEGER NOT NULL
 	);
+	`,
+	`
+	CREATE TABLE local_buckets (
+		id TEXT NOT NULL PRIMARY KEY,
+		account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+		name TEXT NOT NULL UNIQUE,
+		max_size INTEGER,
+		max_objects INTEGER,
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE local_objects (
+		bucket_id TEXT NOT NULL REFERENCES local_buckets(id) ON DELETE CASCADE,
+		key TEXT NOT NULL,
+		file TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		etag TEXT NOT NULL,
+		headers TEXT NOT NULL,
+		modified_at INTEGER NOT NULL,
+		PRIMARY KEY (bucket_id, key)
+	) WITHOUT ROWID;
+	CREATE TABLE local_keys (
+		id TEXT NOT NULL PRIMARY KEY,
+		bucket_id TEXT NOT NULL REFERENCES local_buckets(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		secret TEXT NOT NULL,
+		write INTEGER NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE local_uploads (
+		id TEXT NOT NULL PRIMARY KEY,
+		bucket_id TEXT NOT NULL REFERENCES local_buckets(id) ON DELETE CASCADE,
+		key TEXT NOT NULL,
+		headers TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE local_parts (
+		upload_id TEXT NOT NULL REFERENCES local_uploads(id) ON DELETE CASCADE,
+		number INTEGER NOT NULL,
+		file TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		etag TEXT NOT NULL,
+		PRIMARY KEY (upload_id, number)
+	);
 	`
 ];
 
