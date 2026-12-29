@@ -58,8 +58,16 @@ const work = {
 			statements.map(({ sql, params }) => {
 				const statement = db.prepare(sql);
 				try {
-					const { changes, lastInsertRowid } = statement.run(params);
-					return { changes, lastInsertId: Number(lastInsertRowid) };
+					const columns = statement.columnNames;
+					if (!columns.length) {
+						const { changes, lastInsertRowid } = statement.run(params);
+						return { changes, lastInsertId: Number(lastInsertRowid) };
+					}
+					// 행을 돌려주는 문장(RETURNING 등)은 run()으로 실행하면 행을 잃는다.
+					const before = db.query('SELECT total_changes() AS n').get().n;
+					const rows = statement.values(params);
+					const after = db.query('SELECT total_changes() AS n, changes() AS changes, last_insert_rowid() AS id').get();
+					return { changes: after.n === before ? 0 : after.changes, lastInsertId: Number(after.id), columns, rows };
 				} finally {
 					statement.finalize();
 				}

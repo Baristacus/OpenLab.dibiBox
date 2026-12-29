@@ -59,13 +59,17 @@ export async function query(record: DbRecord, { sql, params }: Statement) {
 	return { columns, rows: rows.map((row) => row.map(jsonValue)), ms };
 }
 
-type Written = { changes: number; lastInsertId: number };
+/** 행을 돌려주는 문장(RETURNING 등)에는 columns와 rows가 함께 온다. */
+type Written = { changes: number; lastInsertId: number; columns?: string[]; rows?: unknown[][] };
+
+const encodeRows = (result: Written) =>
+	result.rows ? { ...result, rows: result.rows.map((row) => row.map(jsonValue)) } : result;
 
 export async function exec(record: DbRecord, statement: Statement) {
 	checkSql(statement.sql, 'write');
 	const [result] = await run<Written[]>(record, { kind: 'write', statements: [statement], transaction: false });
 	touchDatabase(record);
-	return result;
+	return encodeRows(result);
 }
 
 export async function batch(record: DbRecord, statements: Statement[]) {
@@ -77,7 +81,7 @@ export async function batch(record: DbRecord, statements: Statement[]) {
 	}
 	const results = await run<Written[]>(record, { kind: 'write', statements, transaction: true });
 	touchDatabase(record);
-	return { results };
+	return { results: results.map(encodeRows) };
 }
 
 /** 목록에 보여 줄 테이블 수. 사용으로 치지 않아 마지막 사용 시각은 그대로 둔다. 열 수 없으면 null. */

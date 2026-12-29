@@ -48,7 +48,7 @@ OAuth로 연결할 수도 있다. `--header` 없이 추가한 뒤 Claude Code의
 | 요청 | 본문 | 응답 | 키 |
 |---|---|---|---|
 | `POST /query` | `{sql, params}` | `{columns, rows, ms}` | 읽기, 읽기 및 쓰기 |
-| `POST /exec` | `{sql, params}` | `{changes, lastInsertId}` | 읽기 및 쓰기 |
+| `POST /exec` | `{sql, params}` | `{changes, lastInsertId}` (`RETURNING`이면 `columns`, `rows`도) | 읽기 및 쓰기 |
 | `POST /batch` | `{statements: [{sql, params}]}` | `{results: [...]}` | 읽기 및 쓰기 |
 | `GET /schema` | 없음 | `{tables: [...]}` | 읽기, 읽기 및 쓰기 |
 

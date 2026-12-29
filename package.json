@@ -13,12 +13,13 @@
 		"start": "export HOST=${HOST:-127.0.0.1} PORT=${PORT:-30100} BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-512M}; export ORIGIN=${ORIGIN:-http://127.0.0.1:$PORT}; bun ./build",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"test": "bun test src",
+		"test": "bun test src client",
 		"vendor": "mkdir -p static/vendor && cp node_modules/@scalar/api-reference/dist/browser/standalone.js static/vendor/scalar.js"
 	},
 	"devDependencies": {
 		"@internationalized/date": "^3.12.0",
 		"@lucide/svelte": "^1.96.0",
+		"@prisma/driver-adapter-utils": "7.10.1",
 		"@scalar/api-reference": "1.89.0",
 		"@simplewebauthn/browser": "^14.2.0",
 		"@sveltejs/adapter-bun": "^1.0.1",
@@ -28,6 +29,7 @@
 		"@types/bun": "^1.5.0",
 		"bits-ui": "^2.20.0",
 		"cn": "^0.5.0",
+		"drizzle-orm": "^0.45",
 		"shadcn-svelte": "^1.8.2",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",

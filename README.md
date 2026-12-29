@@ -33,6 +33,12 @@ bun run start
 
 SQL은 서버와 분리된 프로세스(최대 4개)에서 실행합니다. 시간 제한을 넘기면 그 프로세스를 끝내고 `QUERY_TIMEOUT`(408)으로 답하며, 쓰던 내용은 되돌립니다. 데이터베이스 하나는 동시에 3개까지만 실행해, 느린 조회가 있어도 다른 데이터베이스는 응답합니다.
 
+## 다른 백엔드에서 쓰기
+
+HTTP API라 어떤 언어에서든 부를 수 있습니다. TypeScript는 [client](client/README.md)의 클라이언트와 Drizzle, Prisma 연결을 복사해 씁니다.
+
+`/exec`, `/batch`는 `{changes, lastInsertId}`를 돌려주며, `RETURNING`처럼 행이 있는 문장은 `columns`, `rows`가 함께 옵니다.
+
 ## 서비스로 배포
 
 서버에서 빌드한 뒤 Linux는 systemd, macOS는 launchd에 등록합니다. 아래 예시의 `USER`, 경로, `https://db.example.com`은 내 환경에 맞게 바꿉니다.
