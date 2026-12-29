@@ -28,6 +28,149 @@ bun run start
 
 바깥에 열 때는 HTTPS를 앞에 두고, 첫 계정을 먼저 만든 뒤에 여세요.
 
+## 서비스로 배포
+
+서버에서 빌드한 뒤 Linux는 systemd, macOS는 launchd에 등록합니다. 아래 예시의 `USER`, 경로, `https://db.example.com`은 내 환경에 맞게 바꿉니다.
+
+### 1. 내려받아 빌드
+
+```bash
+git clone <저장소 주소> ~/dibibox
+cd ~/dibibox
+bun install --frozen-lockfile
+bun run build
+mkdir -p ~/dibibox-data
+```
+
+- 빌드 결과(`build/`)에는 서버가 쓰는 패키지가 들어 있지 않습니다. `node_modules`가 있는 이 폴더에서 그대로 실행합니다.
+- 데이터 폴더는 코드 폴더 밖에 둡니다. 다시 받거나 빌드해도 데이터에 손대지 않게 됩니다.
+
+### 2. 설정 값 정하기
+
+서비스에서는 `bun run start` 대신 **`bun ./build`를 직접 실행합니다.** `bun run`을 거치면 중지할 때 서버 프로세스가 남을 수 있습니다. 직접 실행하면 `bun run start`의 기본값이 적용되지 않으므로 아래 값을 모두 적습니다.
+
+| 이름 | 값 |
+|---|---|
+| `HOST` | `127.0.0.1`(같은 기기의 리버스 프록시를 거칠 때). 다른 기기에서 직접 접속하면 `0.0.0.0` |
+| `PORT` | `30100` |
+| `ORIGIN` | 브라우저 주소창에 넣는 주소 그대로. 예: `https://db.example.com`. 다르면 로그인 같은 폼 전송이 거절됩니다 |
+| `BODY_SIZE_LIMIT` | `512M` |
+| `DIBIBOX_DATA_DIR` | 데이터 폴더의 절대 경로 |
+
+bun의 절대 경로는 `command -v bun`으로 확인합니다.
+
+### 3-A. Linux (systemd)
+
+`/etc/systemd/system/dibibox.service`:
+
+```ini
+[Unit]
+Description=dibiBox
+After=network.target
+
+[Service]
+Type=simple
+User=USER
+WorkingDirectory=/home/USER/dibibox
+Environment=HOST=127.0.0.1
+Environment=PORT=30100
+Environment=ORIGIN=https://db.example.com
+Environment=BODY_SIZE_LIMIT=512M
+Environment=DIBIBOX_DATA_DIR=/home/USER/dibibox-data
+ExecStart=/home/USER/.bun/bin/bun ./build
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now dibibox
+```
+
+| 할 일 | 명령 |
+|---|---|
+| 상태 | `systemctl status dibibox` |
+| 로그 | `journalctl -u dibibox -f` |
+| 다시 시작 | `sudo systemctl restart dibibox` |
+| 중지 | `sudo systemctl stop dibibox` |
+
+### 3-B. macOS (launchd)
+
+`/Library/LaunchDaemons/dibibox.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>dibibox</string>
+	<key>UserName</key><string>USER</string>
+	<key>WorkingDirectory</key><string>/Users/USER/dibibox</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/USER/.bun/bin/bun</string>
+		<string>./build</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOST</key><string>127.0.0.1</string>
+		<key>PORT</key><string>30100</string>
+		<key>ORIGIN</key><string>https://db.example.com</string>
+		<key>BODY_SIZE_LIMIT</key><string>512M</string>
+		<key>DIBIBOX_DATA_DIR</key><string>/Users/USER/dibibox-data</string>
+	</dict>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><true/>
+	<key>StandardOutPath</key><string>/Users/USER/dibibox-data/server.log</string>
+	<key>StandardErrorPath</key><string>/Users/USER/dibibox-data/server.log</string>
+</dict>
+</plist>
+```
+
+```bash
+sudo chown root:wheel /Library/LaunchDaemons/dibibox.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/dibibox.plist
+```
+
+| 할 일 | 명령 |
+|---|---|
+| 상태 | `sudo launchctl print system/dibibox` |
+| 로그 | `tail -f ~/dibibox-data/server.log` |
+| 다시 시작 | `sudo launchctl kickstart -k system/dibibox` |
+| 중지 | `sudo launchctl bootout system/dibibox` |
+
+### 4. HTTPS 붙이기
+
+키와 비밀번호가 오가므로 다른 기기에서 접속하려면 HTTPS를 앞에 둡니다. [Caddy](https://caddyserver.com)를 쓰면 `Caddyfile`은 이렇게 됩니다.
+
+```
+db.example.com {
+	reverse_proxy 127.0.0.1:30100
+}
+```
+
+프록시 뒤에서는 접속 주소가 모두 프록시로 보입니다. 로그인 실패 제한이 접속한 사람별로 걸리도록 서비스 설정에 `ADDRESS_HEADER=X-Forwarded-For`를 더합니다. 프록시 없이 직접 받을 때는 넣지 마세요. 누구나 이 헤더를 꾸밀 수 있습니다.
+
+### 5. 첫 계정 만들기
+
+**계정이 없는 동안에는 접속한 누구나 첫 계정을 만들 수 있습니다.** 바깥에 열기 전에 브라우저로 접속해 계정부터 만드세요.
+
+### 6. 새 버전으로 바꾸기
+
+서버를 끄고 데이터 폴더를 복사해 둔 다음 다시 빌드합니다. 실행 중에 빌드하면 돌고 있는 서버의 파일이 바뀝니다. 아래는 Linux 예시이고, macOS에서는 중지와 시작 명령만 위 표의 `bootout`, `bootstrap`으로 바꿉니다.
+
+```bash
+sudo systemctl stop dibibox
+cp -a ~/dibibox-data ~/dibibox-data.bak-$(date +%Y%m%d)
+cd ~/dibibox
+git pull
+bun install --frozen-lockfile
+bun run build
+sudo systemctl start dibibox
+```
+
 ## 데이터와 백업
 
 - `data/system.db`: 계정, DB 목록, 키 해시, 로그인 세션, OAuth 연결
