@@ -1,0 +1,145 @@
+@import 'tailwindcss';
+@import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
+
+@font-face {
+	font-family: 'SUIT Variable';
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('../lib/assets/fonts/SUIT-Variable.woff2') format('woff2-variations');
+}
+
+/* 어두운 화면은 운영체제 설정을 따른다. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* 색은 로고의 남색(#1e1b4b)과 주황(#f59e0b)에서 잡는다. */
+:root {
+	color-scheme: light dark;
+	--brand-navy: #1e1b4b;
+	--brand-orange: #f59e0b;
+	/* 'dibi' 글자색. 어두운 바탕에서는 마크의 d처럼 흰색으로 바꾼다. */
+	--wordmark: var(--brand-navy);
+	--radius: 0.625rem;
+	--background: #ffffff;
+	--foreground: #1e1b33;
+	--card: #ffffff;
+	--card-foreground: #1e1b33;
+	--popover: #ffffff;
+	--popover-foreground: #1e1b33;
+	--primary: #1e1b4b;
+	--primary-foreground: #ffffff;
+	--secondary: #f5f5fa;
+	--secondary-foreground: #1e1b33;
+	--muted: #f5f5fa;
+	--muted-foreground: #65637e;
+	--accent: #eeedf7;
+	--accent-foreground: #1e1b4b;
+	--destructive: #dc2626;
+	--border: #e5e4f0;
+	--input: #dbd9ea;
+	--ring: #f59e0b;
+	--sidebar: #f5f5fa;
+	--sidebar-foreground: #1e1b33;
+	--sidebar-primary: #1e1b4b;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e8e6f5;
+	--sidebar-accent-foreground: #1e1b4b;
+	--sidebar-border: #e5e4f0;
+	--sidebar-ring: #f59e0b;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--wordmark: #ffffff;
+		--background: #17152f;
+		--foreground: #e9e8f5;
+		--card: #1d1b3a;
+		--card-foreground: #e9e8f5;
+		--popover: #1d1b3a;
+		--popover-foreground: #e9e8f5;
+		--primary: #f59e0b;
+		--primary-foreground: #1e1b4b;
+		--secondary: #262448;
+		--secondary-foreground: #e9e8f5;
+		--muted: #262448;
+		--muted-foreground: #a3a1c2;
+		--accent: #2a2850;
+		--accent-foreground: #e9e8f5;
+		--destructive: #f87171;
+		--border: #302e56;
+		--input: #3a3865;
+		--ring: #f59e0b;
+		--sidebar: #100e24;
+		--sidebar-foreground: #e9e8f5;
+		--sidebar-primary: #f59e0b;
+		--sidebar-primary-foreground: #1e1b4b;
+		--sidebar-accent: #24214a;
+		--sidebar-accent-foreground: #fbbf24;
+		--sidebar-border: #302e56;
+		--sidebar-ring: #f59e0b;
+	}
+}
+
+@theme inline {
+	--color-brand-navy: var(--brand-navy);
+	--color-brand-orange: var(--brand-orange);
+	--color-wordmark: var(--wordmark);
+	--font-sans: 'SUIT Variable', system-ui, sans-serif;
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar: var(--sidebar);
+	--color-chart-5: var(--chart-5);
+	--color-chart-4: var(--chart-4);
+	--color-chart-3: var(--chart-3);
+	--color-chart-2: var(--chart-2);
+	--color-chart-1: var(--chart-1);
+	--color-ring: var(--ring);
+	--color-input: var(--input);
+	--color-border: var(--border);
+	--color-destructive: var(--destructive);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-accent: var(--accent);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-muted: var(--muted);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary: var(--secondary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary: var(--primary);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover: var(--popover);
+	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
+	--color-foreground: var(--foreground);
+	--color-background: var(--background);
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	body {
+		@apply bg-background text-sm text-foreground;
+	}
+	/* 누를 수 있는 것은 손가락 모양으로 보여 준다(Tailwind 4는 버튼에 기본 화살표를 쓴다). */
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']),
+	select:not(:disabled) {
+		cursor: pointer;
+	}
+	html {
+		@apply font-sans;
+	}
+}

@@ -1,0 +1,94 @@
+import { Elysia } from 'elysia';
+import { openapi } from '@elysiajs/openapi';
+import { AppError } from '../errors.ts';
+import { authenticate } from '../keys/index.ts';
+import { batch, exec, parseStatement, query, schema } from '../db/engine.ts';
+import { handleMcp } from '../mcp/index.ts';
+
+const errorBody = (status: number, code: string, message: string) =>
+	Response.json({ error: { code, message } }, { status });
+
+export function toErrorResponse(error: unknown) {
+	if (error instanceof AppError) return errorBody(error.status, error.code, error.message);
+	console.error(error);
+	return errorBody(500, 'INTERNAL_ERROR', '서버에서 오류가 났습니다.');
+}
+
+function auth(request: Request, params: { account: string; database: string }) {
+	return authenticate(request.headers.get('authorization'), params.account, params.database);
+}
+
+function authWrite(request: Request, params: { account: string; database: string }) {
+	const result = auth(request, params);
+	if (result.permission !== 'rw') throw new AppError(403, 'READ_ONLY_KEY', '읽기 키로는 쓸 수 없습니다.');
+	return result;
+}
+
+const docs = (summary: string) => ({ detail: { summary, security: [{ key: [] }] } });
+// 문서에만 쓰는 스키마. 플러그인의 OpenAPI 타입과 맞추지 않고 넘긴다.
+const jsonBody = (properties: object, required: string[]): any => ({
+	content: { 'application/json': { schema: { type: 'object', properties, required } } }
+});
+const statementProperties = {
+	sql: { type: 'string', example: 'SELECT * FROM todos WHERE id = $id' },
+	params: { type: 'object', example: { id: 1 } }
+};
+
+export const app = new Elysia({ prefix: '/api' })
+	.onError(({ error, code }) => {
+		if (code === 'NOT_FOUND') return errorBody(404, 'NOT_FOUND', '없는 주소입니다.');
+		if (code === 'PARSE') return errorBody(400, 'INVALID_JSON', '요청 본문이 올바른 JSON이 아닙니다.');
+		return toErrorResponse(error);
+	})
+	.use(
+		openapi({
+			path: '/docs',
+			// 문서 화면 스크립트는 CDN 대신 이 서버에서 고정한 버전을 제공한다(package.json의 vendor).
+			scalar: {
+				cdn: '/vendor/scalar.js',
+				showDeveloperTools: 'never',
+				telemetry: false,
+				withDefaultFonts: false,
+				agent: { disabled: true },
+				mcp: { disabled: true }
+			} as any,
+			documentation: {
+				info: { title: 'dibiBox API', version: '0.1.0', description: '키를 Authorization: Bearer 헤더로 보냅니다.' },
+				components: { securitySchemes: { key: { type: 'http', scheme: 'bearer' } } }
+			}
+		})
+	)
+	.post(
+		'/:account/:database/query',
+		({ request, params, body }) => query(auth(request, params).record, parseStatement(body)),
+		{ detail: { ...docs('읽기 문장 실행').detail, requestBody: jsonBody(statementProperties, ['sql']) } }
+	)
+	.post(
+		'/:account/:database/exec',
+		({ request, params, body }) => exec(authWrite(request, params).record, parseStatement(body)),
+		{ detail: { ...docs('쓰기 문장 실행').detail, requestBody: jsonBody(statementProperties, ['sql']) } }
+	)
+	.post(
+		'/:account/:database/batch',
+		({ request, params, body }) => {
+			const { record } = authWrite(request, params);
+			const statements = (body as { statements?: unknown } | null)?.statements;
+			if (!Array.isArray(statements)) throw new AppError(400, 'INVALID_REQUEST', 'statements(배열)가 필요합니다.');
+			return batch(record, statements.map(parseStatement));
+		},
+		{
+			detail: {
+				...docs('여러 문장을 한 묶음으로 실행').detail,
+				requestBody: jsonBody(
+					{ statements: { type: 'array', items: { type: 'object', properties: statementProperties } } },
+					['statements']
+				)
+			}
+		}
+	)
+	.get('/:account/:database/schema', ({ request, params }) => schema(auth(request, params).record), docs('데이터베이스 구조'))
+	.all(
+		'/:account/:database/mcp',
+		({ request, params }) => handleMcp(request, auth(request, params)),
+		{ parse: 'none', detail: { hide: true } }
+	);

@@ -1,0 +1,73 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { z } from 'zod';
+import { AppError } from '../errors.ts';
+import { exec, parseStatement, query, schema } from '../db/engine.ts';
+import type { DbRecord } from '../db/databases.ts';
+import type { Permission } from '../keys/index.ts';
+
+function reply(run: () => unknown) {
+	try {
+		return { content: [{ type: 'text' as const, text: JSON.stringify(run()) }] };
+	} catch (error) {
+		const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
+		const message = error instanceof AppError ? error.message : '서버에서 오류가 났습니다.';
+		return { content: [{ type: 'text' as const, text: JSON.stringify({ error: { code, message } }) }], isError: true };
+	}
+}
+
+const statementInput = {
+	sql: z.string().describe('SQL 문장 하나. 값은 $name 형태의 파라미터로 넣는다.'),
+	params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional()
+};
+
+function createServer(record: DbRecord, permission: Permission) {
+	const server = new McpServer({ name: `dibibox-${record.name}`, version: '0.1.0' });
+
+	server.registerTool(
+		'list_tables',
+		{ description: '테이블과 뷰 목록', annotations: { readOnlyHint: true } },
+		() => reply(() => schema(record).tables.map(({ name, type }) => ({ name, type })))
+	);
+	server.registerTool(
+		'describe_table',
+		{ description: '테이블 하나의 열, 색인, 외래 키, 생성문', inputSchema: { table: z.string() }, annotations: { readOnlyHint: true } },
+		({ table }) =>
+			reply(() => {
+				const found = schema(record).tables.find((t) => t.name === table);
+				if (!found) throw new AppError(404, 'TABLE_NOT_FOUND', `'${table}' 테이블이 없습니다.`);
+				return found;
+			})
+	);
+	server.registerTool(
+		'query',
+		{ description: '읽기 전용 SQL 실행', inputSchema: statementInput, annotations: { readOnlyHint: true } },
+		(input) => reply(() => query(record, parseStatement(input)))
+	);
+	if (permission === 'rw') {
+		server.registerTool(
+			'execute',
+			{ description: '쓰기 SQL 실행 (INSERT, UPDATE, DELETE, CREATE 등)', inputSchema: statementInput, annotations: { destructiveHint: true } },
+			(input) => reply(() => exec(record, parseStatement(input)))
+		);
+	}
+	return server;
+}
+
+/** 상태를 두지 않는다: 요청마다 키를 확인하고 서버를 새로 만든다. */
+export async function handleMcp(request: Request, { record, permission }: { record: DbRecord; permission: Permission }) {
+	if (request.method !== 'POST') {
+		return Response.json(
+			{ error: { code: 'METHOD_NOT_ALLOWED', message: 'MCP는 POST로만 요청합니다.' } },
+			{ status: 405, headers: { allow: 'POST' } }
+		);
+	}
+	const server = createServer(record, permission);
+	const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+	await server.connect(transport);
+	try {
+		return await transport.handleRequest(request);
+	} finally {
+		await server.close();
+	}
+}

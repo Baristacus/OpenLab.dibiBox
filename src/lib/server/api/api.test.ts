@@ -1,0 +1,171 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { app } from './app.ts';
+import { systemDb } from '../db/system.ts';
+import { backupDatabase, createDatabase, restoreDatabase } from '../db/databases.ts';
+import { issueKey, listKeys, reissueKey } from '../keys/index.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'dibibox-test-'));
+process.env.DIBIBOX_DATA_DIR = dir;
+let ro = '';
+let rw = '';
+let other = '';
+let main: ReturnType<typeof createDatabase>;
+
+beforeAll(() => {
+	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES (1, 'tester', 'x', 0)");
+	main = createDatabase({ id: 1, name: 'tester' }, 'main');
+	const second = createDatabase({ id: 1, name: 'tester' }, 'second');
+	ro = issueKey(main.id, 'read', 'ro');
+	rw = issueKey(main.id, 'write', 'rw');
+	other = issueKey(second.id, 'other', 'rw');
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+async function call(path: string, key: string, body?: unknown, headers: Record<string, string> = {}) {
+	const response = await app.handle(
+		new Request(`http://localhost/api/tester/main/${path}`, {
+			method: body === undefined ? 'GET' : 'POST',
+			headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...headers },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		})
+	);
+	const text = await response.text();
+	return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+
+describe('HTTP API', () => {
+	test('exec, batch, query, schema', async () => {
+		expect((await call('exec', rw, { sql: 'CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)' })).status).toBe(200);
+		const inserted = await call('exec', rw, { sql: 'INSERT INTO t (name) VALUES ($name)', params: { name: '가' } });
+		expect(inserted.body).toEqual({ changes: 1, lastInsertId: 1 });
+		const batched = await call('batch', rw, {
+			statements: [{ sql: "INSERT INTO t (name) VALUES ('b')" }, { sql: "UPDATE t SET name = 'c' WHERE id = 2" }]
+		});
+		expect(batched.body.results).toHaveLength(2);
+		const read = await call('query', ro, { sql: 'SELECT id, name FROM t ORDER BY id' });
+		expect(read.body.columns).toEqual(['id', 'name']);
+		expect(read.body.rows).toEqual([[1, '가'], [2, 'c']]);
+		expect((await call('query', ro, { sql: 'SELECT * FROM t WHERE id = 99' })).body.rows).toEqual([]);
+		expect((await call('schema', ro)).body.tables[0].name).toBe('t');
+	});
+
+	test('a failing batch is rolled back', async () => {
+		const result = await call('batch', rw, {
+			statements: [{ sql: "INSERT INTO t (name) VALUES ('x')" }, { sql: 'INSERT INTO missing VALUES (1)' }]
+		});
+		expect(result.body.error.code).toBe('SQL_ERROR');
+		expect((await call('query', ro, { sql: 'SELECT count(*) FROM t' })).body.rows).toEqual([[2]]);
+	});
+
+	test('/query rejects writes even with a read-write key', async () => {
+		for (const sql of [
+			'DELETE FROM t',
+			'WITH x AS (SELECT 1) DELETE FROM t',
+			'CREATE TEMP TABLE z (a)',
+			'/* c */ insert into t (name) values (1)',
+			'EXPLAIN DELETE FROM t'
+		]) {
+			expect((await call('query', rw, { sql })).body.error.code).toBe('WRITE_NOT_ALLOWED');
+		}
+		expect((await call('query', ro, { sql: 'SELECT count(*) FROM t' })).body.rows).toEqual([[2]]);
+	});
+
+	test('dangerous statements are blocked on every write path', async () => {
+		const copy = join(dir, 'copy.db');
+		for (const sql of [
+			`ATTACH DATABASE '${dir}/tester/second.db' AS o`,
+			`/**/attach '${dir}/tester/second.db' as o`,
+			`;ATTACH 'x' AS o`,
+			`SELECT 1; ATTACH 'x' AS o`,
+			`EXPLAIN ATTACH 'x' AS o`,
+			`VACUUM INTO '${copy}'`,
+			`VACUUM main INTO '${copy}'`,
+			`SELECT load_extension('x')`,
+			`SELECT "load_extension"('x')`,
+			'PRAGMA journal_mode = DELETE',
+			'EXPLAIN PRAGMA writable_schema = 1',
+			"CREATE TRIGGER x AFTER DELETE ON t BEGIN SELECT 1; END; ATTACH 'x' AS o; SELECT CASE WHEN 1 THEN 1 END",
+			"SELECT $a(';') ; ATTACH 'x' AS o",
+			'BEGIN',
+			'COMMIT'
+		]) {
+			for (const path of ['query', 'exec']) {
+				expect([sql, path, (await call(path, rw, { sql })).status]).toEqual([sql, path, 400]);
+			}
+			expect((await call('batch', rw, { statements: [{ sql }] })).status).toBe(400);
+		}
+		expect(await Bun.file(copy).exists()).toBe(false);
+	});
+
+	test('allowed reads and triggers keep working', async () => {
+		for (const sql of ['PRAGMA table_info(t)', 'PRAGMA user_version', "SELECT replace('a;b', 'a', 'attach')", 'SELECT 1;']) {
+			expect([sql, (await call('query', ro, { sql })).status]).toEqual([sql, 200]);
+		}
+		const trigger = 'CREATE TRIGGER tg AFTER DELETE ON t BEGIN SELECT 1; END';
+		expect((await call('exec', rw, { sql: trigger })).status).toBe(200);
+	});
+
+	test('keys are scoped to one database and hashed', async () => {
+		expect((await call('exec', ro, { sql: 'DELETE FROM t' })).body.error.code).toBe('READ_ONLY_KEY');
+		expect((await call('batch', ro, { statements: [{ sql: 'DELETE FROM t' }] })).status).toBe(403);
+		for (const key of [other, 'dbx_rw_nope', '']) {
+			expect((await call('query', key, { sql: 'SELECT 1' })).status).toBe(401);
+		}
+		const stored = JSON.stringify(systemDb().query('SELECT * FROM api_keys').all());
+		expect(stored.includes(rw)).toBe(false);
+		const temp = issueKey(main.id, 'temp', 'ro');
+		const id = listKeys(main.id).find((k) => k.label === 'temp')!.id;
+		const next = reissueKey(main.id, id);
+		expect((await call('query', temp, { sql: 'SELECT 1' })).status).toBe(401);
+		expect((await call('query', next, { sql: 'SELECT 1' })).status).toBe(200);
+	});
+
+	test('errors always use the same shape', async () => {
+		const missing = await app.handle(new Request('http://localhost/api/nothing'));
+		expect((await missing.json()).error.code).toBe('NOT_FOUND');
+		const broken = await app.handle(
+			new Request('http://localhost/api/tester/main/query', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: '{'
+			})
+		);
+		expect((await broken.json()).error.code).toBe('INVALID_JSON');
+		expect((await call('query', ro, { sql: 'SELECT $a', params: [1] })).body.error.code).toBe('INVALID_REQUEST');
+		expect((await call('query', ro, { sql: 'SELECT $a' })).body.error.code).toBe('SQL_ERROR');
+	});
+
+	test('backup and restore', async () => {
+		const backup = backupDatabase(main);
+		await call('exec', rw, { sql: 'DELETE FROM t' });
+		restoreDatabase(main, backup);
+		expect((await call('query', ro, { sql: 'SELECT count(*) FROM t' })).body.rows).toEqual([[2]]);
+		expect(() => restoreDatabase(main, new TextEncoder().encode('not a database'))).toThrow();
+	});
+});
+
+describe('MCP', () => {
+	const rpc = (key: string, method: string, params: unknown = {}) =>
+		call('mcp', key, { jsonrpc: '2.0', id: 1, method, params }, { accept: 'application/json, text/event-stream' });
+
+	test('execute is visible to read-write keys only', async () => {
+		const names = async (key: string) =>
+			(await rpc(key, 'tools/list')).body.result.tools.map((t: { name: string }) => t.name);
+		expect(await names(ro)).toEqual(['list_tables', 'describe_table', 'query']);
+		expect(await names(rw)).toEqual(['list_tables', 'describe_table', 'query', 'execute']);
+		const denied = await rpc(ro, 'tools/call', { name: 'execute', arguments: { sql: 'DELETE FROM t' } });
+		expect(denied.body.result?.isError ?? !!denied.body.error).toBe(true);
+	});
+
+	test('query is read-only and execute follows the /exec rules', async () => {
+		const tool = async (name: string, sql: string) =>
+			(await rpc(rw, 'tools/call', { name, arguments: { sql } })).body.result;
+		expect((await tool('query', 'DELETE FROM t')).isError).toBe(true);
+		expect((await tool('execute', "ATTACH 'x' AS o")).isError).toBe(true);
+		expect((await tool('execute', `VACUUM INTO '${dir}/m.db'`)).isError).toBe(true);
+		expect((await tool('query', 'SELECT count(*) AS n FROM t')).content[0].text).toContain('[[2]]');
+	});
+});

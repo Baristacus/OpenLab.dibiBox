@@ -1,0 +1,8 @@
+import { BookOpenText, Database } from '@lucide/svelte';
+
+export const sections = [
+	{ href: '/databases', label: '데이터베이스', icon: Database }
+] as const;
+
+// 문서 화면은 SvelteKit 화면이 아니고, 보면서 작업할 수 있게 새 탭으로 연다.
+export const docsLink = { href: '/api/docs', label: 'API 문서', icon: BookOpenText } as const;

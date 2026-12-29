@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 4 112 112">
+	<!-- 어두운 화면에서는 남색 칸이 바탕에 묻혀 흰색으로 바꾼다. -->
+	<style>
+		.navy { fill: #1e1b4b; }
+		@media (prefers-color-scheme: dark) {
+			.navy { fill: #ffffff; }
+		}
+	</style>
+	<rect class="navy" x="8" y="8" width="48" height="48" rx="10"/>
+	<!-- 상자 하나가 들어가는 모양: 주황 칸만 살짝 띄워 기울인다. -->
+	<rect x="68" y="8" width="44" height="44" rx="10" fill="#f59e0b" transform="rotate(12 90 30)"/>
+	<rect x="8" y="64" width="48" height="48" rx="10" fill="#4f46e5"/>
+	<rect class="navy" x="64" y="64" width="48" height="48" rx="10"/>
+</svg>

@@ -1,0 +1,262 @@
+<script lang="ts">
+	import { Check, Copy, Database, Download, Play, SquareTerminal, Table2, Trash2, Upload, Wrench, Eye, KeyRound } from '@lucide/svelte';
+	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
+	import EmptyState from '#lib/components/common/empty-state.svelte';
+	import PageBody from '#lib/components/common/page-body.svelte';
+	import PageHeader from '#lib/components/common/page-header.svelte';
+	import ResultTable from '#lib/components/result-table.svelte';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { formatAgo, formatSize, formatTime } from '#lib/format.js';
+
+	import KeysPanel from './keys-panel.svelte';
+
+	let { data, form } = $props();
+	// 다른 데이터베이스로 옮기면 화면은 재사용되므로, 데이터베이스 이름이 바뀔 때 입력 상태를 처음으로 되돌린다.
+	const name = $derived(data.database.name);
+	const path = $derived(`${data.account?.name}/${data.database.name}`);
+	let tab = $derived.by(() => {
+		void name;
+		return 'data';
+	});
+	let sql = $derived.by(() => {
+		void name;
+		return 'SELECT name FROM sqlite_schema;';
+	});
+	let confirmName = $derived.by(() => {
+		void name;
+		return '';
+	});
+
+	const endpoints = $derived(
+		[
+			['HTTP', `${page.url.origin}/api/${path}/query`],
+			['MCP', `${page.url.origin}/api/${path}/mcp`]
+		] as const
+	);
+	let copied = $state('');
+	async function copy(url: string) {
+		await navigator.clipboard.writeText(url);
+		copied = url;
+		setTimeout(() => (copied = ''), 1500);
+	}
+
+	const stats = $derived([
+		['크기', formatSize(data.database.size_bytes), undefined],
+		['테이블', `${data.tables.filter((t) => t.type === 'table').length}개`, undefined],
+		['마지막 사용', formatAgo(data.database.last_used_at), formatTime(data.database.last_used_at)],
+		['만든 날', formatAgo(data.database.created_at), formatTime(data.database.created_at)]
+	] as const);
+	const current = $derived(data.tables.find((t) => t.name === data.selected));
+	const tile = 'flex size-11 shrink-0 items-center justify-center rounded-xl';
+	const card = 'rounded-2xl border bg-card p-5 shadow-xs';
+</script>
+
+<PageHeader title="데이터베이스" crumb={data.database.name} />
+
+<PageBody>
+	<section class={['shrink-0', card]}>
+		<div class="flex flex-wrap items-center gap-x-8 gap-y-4">
+			<div class="flex min-w-0 items-center gap-3">
+				<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}>
+					<Database class="size-5" />
+				</span>
+				<span class="flex min-w-0 flex-col">
+					<span class="truncate text-lg font-bold">{data.database.name}</span>
+					<span class="truncate text-xs text-muted-foreground">{data.account?.name}</span>
+				</span>
+			</div>
+			<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
+				{#each stats as [label, value, title] (label)}
+					<div class="border-l pl-3">
+						<dt class="text-xs text-muted-foreground">{label}</dt>
+						<dd class="font-semibold tabular-nums" {title}>{value}</dd>
+					</div>
+				{/each}
+			</dl>
+		</div>
+		<ul class="mt-4 grid grid-cols-1 gap-2 border-t pt-4">
+			{#each endpoints as [kind, url] (kind)}
+				<li class="flex items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-2">
+					<span class="w-10 shrink-0 text-xs font-bold text-muted-foreground">{kind}</span>
+					<code class="min-w-0 grow truncate text-xs" title={url}>{url}</code>
+					<Button size="icon-sm" variant="ghost" aria-label="{kind} 주소 복사" onclick={() => copy(url)}>
+						{#if copied === url}<Check class="text-brand-orange" />{:else}<Copy />{/if}
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	</section>
+
+	<!-- 액션 결과는 어느 탭에서 보냈든 보이도록 탭 밖에 둔다. -->
+	{#if form && 'message' in form}<p class="text-destructive" role="alert">{form.message}</p>{/if}
+	{#if form && 'restored' in form}<p role="status">백업에서 복원했습니다.</p>{/if}
+
+	{#key name}
+	<Tabs.Root bind:value={tab} class="gap-4">
+		<Tabs.List>
+			<Tabs.Trigger value="data" class="px-2 sm:px-3"><Table2 class="hidden sm:block" />테이블</Tabs.Trigger>
+			<Tabs.Trigger value="sql" class="px-2 sm:px-3"><SquareTerminal class="hidden sm:block" />SQL 실행</Tabs.Trigger>
+			<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />API 키</Tabs.Trigger>
+			<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />백업과 삭제</Tabs.Trigger>
+		</Tabs.List>
+
+		<Tabs.Content value="data">
+			{#if data.selected && data.view}
+				<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+					<nav aria-label="테이블" class="flex gap-1 overflow-x-auto rounded-2xl border bg-card p-2 shadow-xs lg:flex-col">
+						{#each data.tables as table (table.name)}
+							{const active = $derived(table.name === data.selected)}
+							<a
+								href="?table={encodeURIComponent(table.name)}"
+								aria-current={active ? 'true' : undefined}
+								class={['flex shrink-0 items-center gap-2 rounded-lg px-3 py-2', active ? 'bg-accent font-semibold text-accent-foreground' : 'hover:bg-muted']}
+							>
+								{#if table.type === 'view'}
+									<Eye class={['size-4 shrink-0', active && 'text-brand-orange']} />
+									<span class="sr-only">뷰</span>
+								{:else}
+									<Table2 class={['size-4 shrink-0', active && 'text-brand-orange']} />
+								{/if}
+								<span class="truncate">{table.name}</span>
+							</a>
+						{/each}
+					</nav>
+
+					<section class={['flex min-w-0 flex-col gap-3', card]}>
+						<div class="flex items-center justify-between gap-2">
+							<h2 class="truncate text-base font-bold">{data.selected}</h2>
+							{#if !data.view.message}
+								<div class="flex shrink-0 items-center gap-2">
+									<Button
+										size="sm"
+										variant="outline"
+										disabled={data.page === 1}
+										href={data.page === 1 ? undefined : `?table=${encodeURIComponent(data.selected)}&page=${data.page - 1}`}
+									>
+										이전
+									</Button>
+									<span class="tabular-nums">{data.page}쪽</span>
+									<Button
+										size="sm"
+										variant="outline"
+										disabled={!data.view.more}
+										href={data.view.more ? `?table=${encodeURIComponent(data.selected)}&page=${data.page + 1}` : undefined}
+									>
+										다음
+									</Button>
+								</div>
+							{/if}
+						</div>
+						{#if data.view.message}
+							<p class="text-destructive">{data.view.message}</p>
+						{:else}
+							<ResultTable columns={data.view.columns} rows={data.view.rows} />
+						{/if}
+						<details>
+							<summary class="text-muted-foreground">만든 문장(SQL) 보기</summary>
+							<pre class="mt-2 overflow-auto rounded-lg bg-muted p-3 text-xs">{current?.sql}</pre>
+						</details>
+					</section>
+				</div>
+			{:else}
+				<div class={card}>
+					<EmptyState icon={Table2} message="테이블이 없습니다. SQL 실행 탭에서 만들 수 있습니다." />
+				</div>
+			{/if}
+		</Tabs.Content>
+
+		<Tabs.Content value="sql" class="flex flex-col gap-4">
+			<form
+				method="POST"
+				action="?/sql"
+				{@attach enhance(() => ({ update }) => update({ reset: false }))}
+				class="overflow-hidden rounded-2xl border bg-card shadow-xs focus-within:border-brand-orange"
+			>
+				<Textarea
+					name="sql"
+					autocomplete="off"
+					bind:value={sql}
+					rows={5}
+					class="field-sizing-content min-h-[calc(5lh+(--spacing(8)))] resize-none rounded-none border-0 p-4 font-mono focus-visible:ring-0 dark:bg-transparent"
+					aria-label="SQL"
+					spellcheck={false}
+				/>
+				<div class="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/60 px-4 py-2">
+					<span class="text-xs text-muted-foreground">한 번에 한 문장만 실행합니다. 쓰기 문장은 바로 반영됩니다.</span>
+					<Button type="submit" size="sm"><Play />실행</Button>
+				</div>
+			</form>
+			{#if form && 'result' in form && form.result}
+				<section class={['flex min-w-0 flex-col gap-3', card]}>
+					{#if form.result.changes === null}
+						<p class="text-muted-foreground">{form.result.rows.length}행 · {form.result.ms}ms</p>
+						<ResultTable columns={form.result.columns} rows={form.result.rows} />
+					{:else}
+						<p role="status">실행했습니다. 바뀐 행: {form.result.changes}</p>
+					{/if}
+				</section>
+			{/if}
+		</Tabs.Content>
+
+		<Tabs.Content value="keys" class="flex flex-col gap-4">
+			<KeysPanel database={name} keys={data.keys} {form} />
+		</Tabs.Content>
+
+		<Tabs.Content value="manage" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+			<section class={['flex flex-col gap-4', card]}>
+				<div class="flex items-center gap-3">
+					<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><Download class="size-5" /></span>
+					<h2 class="text-base font-bold">백업</h2>
+				</div>
+				<p class="text-muted-foreground">지금 내용을 SQLite 파일로 받습니다.</p>
+				<Button class="mt-auto self-start" href="/databases/{data.database.name}/backup" download data-sveltekit-reload>
+					<Download />백업 받기
+				</Button>
+			</section>
+			<section class={['flex flex-col gap-4', card]}>
+				<div class="flex items-center gap-3">
+					<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><Upload class="size-5" /></span>
+					<h2 class="text-base font-bold">복원</h2>
+				</div>
+				<p class="text-muted-foreground">올린 파일의 내용으로 바꿉니다. 바꾸기 직전 내용은 데이터 폴더에 .before-restore 파일로 한 벌 남습니다.</p>
+				<form method="POST" action="?/restore" enctype="multipart/form-data" {@attach enhance()} class="mt-auto flex flex-wrap gap-2">
+					<Input name="file" type="file" class="max-w-sm grow basis-48" aria-label="백업 파일" required />
+					<Button type="submit" variant="outline">복원</Button>
+				</form>
+			</section>
+			<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5 md:col-span-2">
+				<div class="flex items-center gap-3">
+					<span class={[tile, 'bg-destructive/10 text-destructive']}><Trash2 class="size-5" /></span>
+					<h2 class="text-base font-bold">삭제</h2>
+				</div>
+				<p class="text-muted-foreground">데이터베이스 파일과 이 데이터베이스의 키가 모두 지워지며 되돌릴 수 없습니다.</p>
+				<AlertDialog.Root onOpenChange={() => (confirmName = '')}>
+					<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', class: 'mt-auto self-start' })}>
+						<Trash2 />데이터베이스 삭제
+					</AlertDialog.Trigger>
+					<AlertDialog.Content>
+						<form method="POST" action="?/delete" {@attach enhance()} class="grid gap-4">
+							<AlertDialog.Header>
+								<AlertDialog.Title>{path}를 삭제할까요?</AlertDialog.Title>
+								<AlertDialog.Description>
+									확인하려면 데이터베이스 이름 <strong>{data.database.name}</strong>을 입력하세요.
+								</AlertDialog.Description>
+							</AlertDialog.Header>
+							<Input name="confirm" bind:value={confirmName} autocomplete="off" aria-label="데이터베이스 이름 확인" />
+							<AlertDialog.Footer>
+								<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
+								<Button type="submit" variant="destructive" disabled={confirmName !== data.database.name}>삭제</Button>
+							</AlertDialog.Footer>
+						</form>
+					</AlertDialog.Content>
+				</AlertDialog.Root>
+			</section>
+		</Tabs.Content>
+	</Tabs.Root>
+	{/key}
+</PageBody>
