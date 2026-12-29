@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
+import { quotaInput } from '#lib/server/storage/quota.ts';
 import { createKey, deleteBucket, getBucket, getConnection, removeKey, setPublic, setQuotas } from '#lib/server/storage/index.ts';
 
 /** 로컬 버킷의 S3 주소는 dibiBox 주소 그대로다. 리전은 아무 값이나 받는다. */
@@ -14,11 +15,6 @@ export const load = async ({ locals, params, url }) => {
 		if (cause instanceof AppError) error(cause.status, cause.message);
 		throw cause;
 	}
-};
-
-const optional = (value: FormDataEntryValue | null, unit: number) => {
-	const text = String(value ?? '').trim();
-	return text ? Math.round(Number(text) * unit) : null;
 };
 
 export const actions = {
@@ -36,8 +32,8 @@ export const actions = {
 		const form = await request.formData();
 		return attempt(async () => {
 			await setQuotas(locals.account!.id, params.id, {
-				maxSize: optional(form.get('maxSize'), 1024 ** 3),
-				maxObjects: optional(form.get('maxObjects'), 1)
+				maxSize: quotaInput(form.get('maxSize'), 1024 ** 3),
+				maxObjects: quotaInput(form.get('maxObjects'), 1)
 			});
 			return { saved: true };
 		});

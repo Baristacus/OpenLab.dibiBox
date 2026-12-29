@@ -13,6 +13,9 @@ import { seal, unseal } from '../secrets.ts';
 /** S3 요청을 관리 화면 주소와 같은 곳에서 받으므로, 화면 경로와 겹치는 이름은 쓰지 않는다. */
 const RESERVED = new Set(['api', 'databases', 'docs', 'login', 'logout', 'oauth', 's3', 'security', 'setup', 'src', 'static', 'storage', 'vendor']);
 
+const NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+export const couldBeBucket = (name: string) => NAME.test(name) && !RESERVED.has(name);
+
 export interface LocalBucket {
 	id: string;
 	account_id: string;
@@ -290,18 +293,21 @@ export async function createUpload(bucketId: string, key: string, headers: strin
 	return id;
 }
 
-export async function putPart(bucketId: string, uploadId: string, part: Part) {
+export async function putPart(bucket: LocalBucket, uploadId: string, part: Part) {
+	const bucketId = bucket.id;
 	const db = systemDb();
 	const old = db.query('SELECT file FROM local_parts WHERE upload_id = $uploadId AND number = $number').get({ uploadId, number: part.number }) as {
 		file: string;
 	} | null;
 	try {
+		// 동시에 올린 조각들이 함께 제한을 넘지 않게 다시 본다.
+		if (part.size > room(bucket, { uploadId, part: part.number })) throw quotaExceeded();
 		db.query('INSERT OR REPLACE INTO local_parts (upload_id, number, file, size, etag) VALUES ($uploadId, $number, $file, $size, $etag)').run({
 			uploadId,
 			...part
 		});
 	} catch (error) {
-		// 그사이 업로드가 취소된 경우다.
+		// 제한을 넘었거나 그사이 업로드가 취소된 경우다.
 		await discard(bucketId, part.file);
 		throw error;
 	}

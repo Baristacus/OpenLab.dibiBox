@@ -191,12 +191,13 @@
 				<form method="POST" action="?/quotas" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-3">
 					<div class="grid gap-2">
 						<Label for="maxSize">최대 크기(GB)</Label>
-						<Input id="maxSize" name="maxSize" type="number" min="0.001" step="any" placeholder="제한 없음" value={bucket.quotas.maxSize ? bucket.quotas.maxSize / 1024 ** 3 : ''} />
+						<Input id="maxSize" name="maxSize" type="number" min="0" step="any" placeholder="제한 없음" value={bucket.quotas.maxSize ? bucket.quotas.maxSize / 1024 ** 3 : ''} />
 					</div>
 					<div class="grid gap-2">
 						<Label for="maxObjects">최대 파일 수</Label>
-						<Input id="maxObjects" name="maxObjects" type="number" min="1" step="1" placeholder="제한 없음" value={bucket.quotas.maxObjects ?? ''} />
+						<Input id="maxObjects" name="maxObjects" type="number" min="0" step="1" placeholder="제한 없음" value={bucket.quotas.maxObjects ?? ''} />
 					</div>
+					<p class="text-xs text-muted-foreground">0이나 빈 값이면 제한이 없습니다.</p>
 					<Button type="submit" variant="outline" class="justify-self-start">저장</Button>
 				</form>
 			{/key}

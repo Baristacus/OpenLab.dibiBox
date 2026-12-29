@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
+import { quotaInput } from '#lib/server/storage/quota.ts';
 import { connect, createBucket, disconnect, getConnection, listBuckets } from '#lib/server/storage/index.ts';
 
 export const load = async ({ locals }) => ({
@@ -29,7 +30,7 @@ export const actions = {
 		const form = await request.formData();
 		const name = String(form.get('name') ?? '').trim();
 		const target = form.get('target') === 'garage' ? 'garage' : 'local';
-		const result = await attempt(async () => ({ id: await createBucket(locals.account!.id, name, target) }));
+		const result = await attempt(async () => ({ id: await createBucket(locals.account!.id, name, target, quotaInput(form.get('maxSize'), 1024 ** 3)) }));
 		if ('status' in result) return result;
 		redirect(303, `/storage/${result.id}`);
 	}

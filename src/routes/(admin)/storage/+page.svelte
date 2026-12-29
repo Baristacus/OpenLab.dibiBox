@@ -150,6 +150,11 @@
 				<Label for="bucket-name">이름</Label>
 				<Input id="bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />
 			</div>
+			<div class="grid gap-2">
+				<Label for="bucket-max-size">용량 제한(GB)</Label>
+				<Input id="bucket-max-size" name="maxSize" type="number" min="0" step="any" value="1" placeholder="제한 없음" />
+				<p class="text-xs text-muted-foreground">0이나 빈 값이면 제한이 없습니다. 나중에 바꿀 수 있습니다.</p>
+			</div>
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
 				<Button type="submit">만들기</Button>

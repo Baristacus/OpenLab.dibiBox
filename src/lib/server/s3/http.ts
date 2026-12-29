@@ -136,7 +136,19 @@ async function text(request: Request, auth: Signature) {
 	return Buffer.concat(chunks).toString();
 }
 
-const field = (body: string, name: string) => unescape(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`).exec(body)?.[1] ?? '');
+/*
+ * XML 조각 꺼내기. 정규식의 `<a>([\s\S]*?)</a>`는 닫지 않은 태그가 많으면 길이의 제곱만큼 걸려
+ * 서버 전체가 멈추므로, 닫는 태그로 나눠 한 번씩만 읽는다.
+ */
+export const blocks = (body: string, name: string) =>
+	body
+		.split(`</${name}>`)
+		.slice(0, -1)
+		.flatMap((part) => {
+			const at = part.lastIndexOf(`<${name}>`);
+			return at < 0 ? [] : [part.slice(at + name.length + 2)];
+		});
+const field = (body: string, name: string) => unescape(blocks(body, name)[0] ?? '');
 
 async function bucketRequest(request: Request, auth: Signature, bucket: local.LocalBucket, param: Map<string, string>, write: () => void) {
 	if (request.method === 'HEAD') return empty(200, { 'x-amz-bucket-region': auth.scope.split('/')[1] });
@@ -164,7 +176,7 @@ async function bucketRequest(request: Request, auth: Signature, bucket: local.Lo
 	if (request.method === 'POST' && param.has('delete')) {
 		write();
 		const body = await text(request, auth);
-		const keys = [...body.matchAll(/<Object>([\s\S]*?)<\/Object>/g)].map((m) => field(m[1], 'Key')).slice(0, 1000);
+		const keys = blocks(body, 'Object').slice(0, 1000).map((object) => field(object, 'Key'));
 		for (const key of keys) await local.deleteObject(bucket.id, key);
 		return xml('DeleteResult', field(body, 'Quiet') === 'true' ? '' : keys.map((key) => `<Deleted>${tag('Key', key)}</Deleted>`).join(''));
 	}
@@ -221,9 +233,9 @@ async function objectRequest(request: Request, auth: Signature, bucket: local.Lo
 
 	if (request.method === 'POST' && uploadId !== undefined) {
 		const found = upload();
-		const requested = [...(await text(request, auth)).matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map((m) => ({
-			number: Number(field(m[1], 'PartNumber')),
-			etag: field(m[1], 'ETag').replaceAll('"', '')
+		const requested = blocks(await text(request, auth), 'Part').map((part) => ({
+			number: Number(field(part, 'PartNumber')),
+			etag: field(part, 'ETag').replaceAll('"', '')
 		}));
 		const stored = new Map(local.listParts(uploadId).map((p) => [p.number, p]));
 		const parts = requested.map(({ number, etag }, i) => {
@@ -247,7 +259,7 @@ async function objectRequest(request: Request, auth: Signature, bucket: local.Lo
 		if (!Number.isInteger(number) || number < 1 || number > 10000) throw new AppError(400, 'InvalidArgument', '조각 번호는 1~10000입니다.');
 		const written = await local.writeFile(bucket, readBody(request, auth), { uploadId, part: number });
 		const etag = written.md5.toString('hex');
-		await local.putPart(bucket.id, uploadId, { number, file: written.file, size: written.size, etag });
+		await local.putPart(bucket, uploadId, { number, file: written.file, size: written.size, etag });
 		return empty(200, { etag: `"${etag}"` });
 	}
 
@@ -289,9 +301,9 @@ function anonymous(request: Request, first: string, rest: string[]) {
 /** S3 요청도 공개 파일 요청도 아니면 null을 돌려준다. */
 export async function handleS3(request: Request, url: URL): Promise<Response | null> {
 	const [, first = '', ...rest] = url.pathname.split('/');
-	// 브라우저의 사전 요청에는 서명이 없으므로 로컬 버킷 주소인지로 가른다.
+	// 브라우저의 사전 요청에는 서명이 없다. 버킷이 있는지 드러나지 않게 이름 모양만 본다.
 	if (request.method === 'OPTIONS') {
-		if (!request.headers.has('access-control-request-method') || !local.findByName(first)) return null;
+		if (!request.headers.has('access-control-request-method') || !rest.length || !local.couldBeBucket(first)) return null;
 		return empty(204, {
 			'access-control-allow-methods': 'GET, HEAD, PUT, POST, DELETE',
 			'access-control-allow-headers': request.headers.get('access-control-request-headers') ?? '*',

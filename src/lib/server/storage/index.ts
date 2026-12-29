@@ -123,15 +123,41 @@ export async function listBuckets(accountId: string) {
 export const getBucket = async (accountId: string, id: string): Promise<Bucket> =>
 	local.findBucket(accountId, id) ? local.getBucket(accountId, id) : view(await client(accountId).bucket(id));
 
-export async function createBucket(accountId: string, name: string, target: 'local' | 'garage' = 'local') {
+/** 새 버킷의 용량 제한. 쓰기 키 하나로 디스크를 모두 채우지 못하게 한다. */
+export const DEFAULT_MAX_SIZE = 1024 ** 3;
+
+/** maxSize가 0이거나 null이면 제한이 없다. */
+export async function createBucket(accountId: string, name: string, target: 'local' | 'garage' = 'local', maxSize: number | null = DEFAULT_MAX_SIZE) {
 	if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name))
 		throw invalid('버킷 이름은 영문 소문자, 숫자, 하이픈, 점으로 3~63자이며 글자나 숫자로 시작하고 끝납니다.');
-	return target === 'local' ? local.createBucket(accountId, name) : (await client(accountId).createBucket(name)).id;
+	const quotas = { maxSize: maxSize === 0 ? null : maxSize, maxObjects: null };
+	checkQuotas(quotas);
+	if (target === 'local') {
+		const id = local.createBucket(accountId, name);
+		local.setQuotas(accountId, id, quotas);
+		return id;
+	}
+	const api = client(accountId);
+	const { id } = await api.createBucket(name);
+	if (quotas.maxSize) {
+		try {
+			await api.setQuotas(id, quotas);
+		} catch (error) {
+			// 제한 없는 버킷이 남지 않게 되돌린다.
+			await api.deleteBucket(id).catch(() => {});
+			throw error;
+		}
+	}
+	return id;
+}
+
+function checkQuotas(quotas: BucketInfo['quotas']) {
+	for (const value of Object.values(quotas))
+		if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) throw invalid('용량 제한은 0 이상의 수로 입력합니다. 0이나 빈 값은 제한 없음입니다.');
 }
 
 export async function setQuotas(accountId: string, id: string, quotas: BucketInfo['quotas']) {
-	for (const value of Object.values(quotas))
-		if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) throw invalid('용량 제한은 0보다 큰 수이거나 비워 둡니다.');
+	checkQuotas(quotas);
 	if (local.findBucket(accountId, id)) return local.setQuotas(accountId, id, quotas);
 	await client(accountId).setQuotas(id, quotas);
 }

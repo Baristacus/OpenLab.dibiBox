@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { systemDb } from '../db/system.ts';
 import * as storage from '../storage/index.ts';
+import { quotaInput } from '../storage/quota.ts';
 import { chunkSignature, verify, type Signature } from './auth.ts';
-import { handleS3 } from './http.ts';
+import { refuseBody } from '../limit.ts';
+import { blocks, handleS3 } from './http.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-s3-'));
 const previous = process.env.DIBIBOX_DATA_DIR;
@@ -180,6 +182,40 @@ describe('local storage S3 API', () => {
 		storage.setPublic('1', id, false);
 		expect(await (await fetch(url)).text()).toBe('app');
 		expect(() => storage.setPublic('2', id, true)).toThrow();
+	});
+
+	test('does not stall on broken XML or reveal which buckets exist', async () => {
+		const started = performance.now();
+		expect(blocks('<Object>'.repeat(300_000), 'Object')).toEqual([]);
+		expect(blocks('<Object>'.repeat(100_000) + '</Object>'.repeat(100_000), 'Object').length).toBeLessThan(2);
+		expect(performance.now() - started).toBeLessThan(1000);
+		expect(blocks('<D><Object><Key>a</Key></Object><Object><Key>b</Key></Object></D>', 'Object')).toEqual(['<Key>a</Key>', '<Key>b</Key>']);
+		const preflight = async (path: string) =>
+			(await fetch(origin + path, { method: 'OPTIONS', headers: { 'access-control-request-method': 'GET' } })).status;
+		expect(await preflight('/photos/x')).toBe(204);
+		expect(await preflight('/no-such-bucket/x')).toBe(204);
+		expect(await preflight('/api/x')).toBe(404);
+	});
+
+	test('limits request bodies for callers who are not signed in', () => {
+		const request = (headers: Record<string, string>) => new Request('http://x/', { method: 'POST', headers });
+		const status = (headers: Record<string, string>, path: string, signedIn = false) => refuseBody(request(headers), path, signedIn)?.status;
+		expect(status({ 'content-length': '70000' }, '/login')).toBe(413);
+		expect(status({ 'content-length': '60000' }, '/oauth/token')).toBeUndefined();
+		expect(status({ 'content-length': String(17 * 1024 * 1024) }, '/api/a/b/query')).toBe(413);
+		expect(status({ 'content-length': String(1024 * 1024) }, '/api/a/b/batch')).toBeUndefined();
+		expect(status({ 'transfer-encoding': 'chunked' }, '/api/a/b/query')).toBe(411);
+		expect(status({ 'content-length': String(400 * 1024 * 1024) }, '/databases/main', true)).toBeUndefined();
+	});
+
+	test('new buckets are limited to 1GB unless 0 or empty is given', async () => {
+		const size = async (id: string) => (await storage.getBucket('1', id)).quotas.maxSize;
+		expect(await size(await storage.createBucket('1', 'by-default'))).toBe(1024 ** 3);
+		expect(await size(await storage.createBucket('1', 'no-limit-0', 'local', 0))).toBeNull();
+		expect(await size(await storage.createBucket('1', 'no-limit-empty', 'local', null))).toBeNull();
+		await expect(storage.createBucket('1', 'negative', 'local', -1)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		await expect(storage.createBucket('1', 'not-a-number', 'local', NaN)).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		expect(['', ' ', '0', '2', 'abc'].map((v) => quotaInput(v, 10))).toEqual([null, null, null, 20, NaN]);
 	});
 
 	test('names that collide with app routes or another account are refused', async () => {
