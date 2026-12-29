@@ -47,7 +47,7 @@ describe('storage', () => {
 			quotas: { maxSize: 1024, maxObjects: null },
 			keys: [{ name: 'web', managed: true, read: true, write: false }]
 		});
-		expect(await storage.bucketNames('1')).toEqual([{ id, name: 'blog-images' }]);
+		expect(await storage.bucketNames('1')).toEqual([{ id, name: 'blog-images', local: false }]);
 		expect(await storage.removeKey('1', id, made.accessKeyId)).toEqual({ deleted: true });
 		expect(fake.keys.size).toBe(0);
 	});

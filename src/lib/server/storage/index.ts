@@ -68,15 +68,15 @@ const bucketName = (bucket: { id: string; globalAliases: string[] }) => bucket.g
 
 /** 사이드바에 쓴다. Garage가 느려도 화면이 기다리지 않게 짧게 끊는다. */
 export async function bucketNames(accountId: string) {
-	let remote: { id: string; name: string }[] = [];
+	let remote: { id: string; name: string; local: boolean }[] = [];
 	if (row(accountId)) {
 		try {
-			remote = (await client(accountId, 2000).listBuckets()).map((b) => ({ id: b.id, name: bucketName(b) }));
+			remote = (await client(accountId, 2000).listBuckets()).map((b) => ({ id: b.id, name: bucketName(b), local: false }));
 		} catch {
 			// 접속하지 못해도 로컬 버킷은 보여 준다.
 		}
 	}
-	return [...local.names(accountId), ...remote].sort((a, b) => a.name.localeCompare(b.name));
+	return [...local.names(accountId).map((b) => ({ ...b, local: true })), ...remote].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function view(info: BucketInfo) {

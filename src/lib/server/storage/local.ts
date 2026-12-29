@@ -84,9 +84,9 @@ export function listBuckets(accountId: string) {
 export const getBucket = (accountId: string, id: string) => view(owned(accountId, id));
 
 export function createBucket(accountId: string, name: string) {
-	if (RESERVED.has(name)) throw new AppError(400, 'INVALID_REQUEST', `'${name}'은 로컬 버킷 이름으로 쓸 수 없습니다.`);
+	if (RESERVED.has(name)) throw new AppError(400, 'INVALID_REQUEST', `'${name}'은 dibiBox 버킷 이름으로 쓸 수 없습니다.`);
 	// 요청 주소의 첫 칸으로 버킷을 찾으므로 계정이 달라도 이름이 겹칠 수 없다.
-	if (findByName(name)) throw new AppError(400, 'INVALID_REQUEST', '같은 이름의 로컬 버킷이 있습니다.');
+	if (findByName(name)) throw new AppError(400, 'INVALID_REQUEST', '같은 이름의 dibiBox 버킷이 있습니다.');
 	const id = newId();
 	systemDb()
 		.query('INSERT INTO local_buckets (id, account_id, name, created_at) VALUES ($id, $accountId, $name, $now)')

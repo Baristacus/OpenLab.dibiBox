@@ -67,8 +67,8 @@
 							{@render item(link)}
 							{const children = $derived(
 								link.href === '/databases'
-									? data.databaseNames.map((name) => ({ href: `/databases/${name}`, name }))
-									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.id}`, name: bucket.name }))
+									? data.databaseNames.map((name) => ({ href: `/databases/${name}`, name, local: false }))
+									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.id}`, name: bucket.name, local: bucket.local }))
 							)}
 							{#if children.length}
 								<Sidebar.MenuSub class="mr-0 ml-5.5 gap-1">
@@ -84,7 +84,10 @@
 														aria-current={active ? 'page' : undefined}
 														onclick={() => sidebar.setOpenMobile(false)}
 													>
-														<span>{entry.name}</span>
+														<span class="truncate">{entry.name}</span>
+														{#if entry.local}
+															<span class="ml-auto shrink-0 rounded-full bg-brand-orange px-1.5 text-[10px] leading-4 font-semibold text-brand-navy">dibiBox</span>
+														{/if}
 													</a>
 												{/snippet}
 											</Sidebar.MenuSubButton>

@@ -37,11 +37,17 @@
 				].join('\n')
 			: ''
 	);
-	let copied = $state(false);
-	async function copy() {
-		if (!(await copyText(settings))) return;
-		copied = true;
-		setTimeout(() => (copied = false), 1500);
+	const address = $derived([
+		['S3 주소', data.connection.s3_endpoint],
+		['리전', data.connection.region],
+		['버킷', bucket.name]
+	]);
+	/** 방금 복사한 값. 같은 버튼에만 표시한다. */
+	let copied = $state('');
+	async function copy(text: string) {
+		if (!(await copyText(text))) return;
+		copied = text;
+		setTimeout(() => (copied = ''), 1500);
 	}
 
 	const stats = $derived([
@@ -62,7 +68,7 @@
 		<div class="flex min-w-0 items-center gap-3">
 			<span class={[tile, navy]}><HardDrive class="size-5" /></span>
 			<span class="truncate text-lg font-bold">{bucket.name}</span>
-			<span class="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{bucket.storage === 'local' ? '로컬' : 'Garage'}</span>
+			<span class={['shrink-0 rounded-full px-2 py-0.5 text-xs', bucket.storage === 'local' ? 'bg-brand-orange font-semibold text-brand-navy' : 'bg-muted text-muted-foreground']}>{bucket.storage === 'local' ? 'dibiBox' : 'Garage'}</span>
 		</div>
 		<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
 			{#each stats as [label, value] (label)}
@@ -72,6 +78,17 @@
 				</div>
 			{/each}
 		</dl>
+		<ul class="flex w-full flex-col gap-2 border-t pt-4">
+			{#each address as [label, value] (label)}
+				<li class="flex items-center gap-3 rounded-lg bg-muted py-1 pr-1 pl-3">
+					<span class="w-14 shrink-0 text-xs font-semibold text-muted-foreground">{label}</span>
+					<code class="min-w-0 flex-1 text-xs break-all">{value}</code>
+					<Button size="icon-sm" variant="ghost" aria-label="{label} 복사" onclick={() => copy(value)}>
+						{#if copied === value}<Check />{:else}<Copy />{/if}
+					</Button>
+				</li>
+			{/each}
+		</ul>
 	</section>
 
 	{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
@@ -85,8 +102,8 @@
 			<h2 class="text-base font-bold">새 키</h2>
 			<p>비밀키는 지금 한 번만 보입니다. 앱의 설정에 옮겨 두세요.</p>
 			<pre class="overflow-auto rounded-lg bg-muted p-3 text-xs">{settings}</pre>
-			<Button size="sm" class="self-start" onclick={copy}>
-				{#if copied}<Check />복사했습니다{:else}<Copy />복사{/if}
+			<Button size="sm" class="self-start" onclick={() => copy(settings)}>
+				{#if copied === settings}<Check />복사했습니다{:else}<Copy />복사{/if}
 			</Button>
 		</section>
 	{/if}
