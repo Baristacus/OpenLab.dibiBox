@@ -5,6 +5,7 @@ import { AppError } from '../errors.ts';
 import { exec, parseStatement, query, schema } from '../db/engine.ts';
 import type { DbRecord } from '../db/databases.ts';
 import type { Permission } from '../keys/index.ts';
+import { guide, instructions } from './guide.ts';
 
 async function reply(run: () => unknown) {
 	try {
@@ -22,7 +23,24 @@ const statementInput = {
 };
 
 function createServer(record: DbRecord, permission: Permission) {
-	const server = new McpServer({ name: `dibibox-${record.name}`, version: '0.1.0' });
+	const server = new McpServer(
+		{ name: `dibibox-${record.name}`, version: '0.1.0' },
+		{ instructions: instructions(record.name, permission) }
+	);
+	const text = guide(record.name, permission);
+
+	// 리소스를 읽지 않는 클라이언트도 있어 도구로도 준다.
+	server.registerTool(
+		'read_guide',
+		{ description: 'dibiBox 사용 안내. 처음 작업하기 전에 읽는다.', annotations: { readOnlyHint: true } },
+		() => ({ content: [{ type: 'text' as const, text }] })
+	);
+	server.registerResource(
+		'guide',
+		'dibibox://guide',
+		{ title: 'dibiBox 사용 안내', mimeType: 'text/markdown' },
+		(uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text }] })
+	);
 
 	server.registerTool(
 		'list_tables',

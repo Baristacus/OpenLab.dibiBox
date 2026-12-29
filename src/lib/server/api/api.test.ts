@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from './app.ts';
+import { skillFile } from '../mcp/guide.ts';
 import { systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, restoreDatabase } from '../db/databases.ts';
 import { issueKey, listKeys, reissueKey } from '../keys/index.ts';
@@ -154,10 +155,32 @@ describe('MCP', () => {
 	test('execute is visible to read-write keys only', async () => {
 		const names = async (key: string) =>
 			(await rpc(key, 'tools/list')).body.result.tools.map((t: { name: string }) => t.name);
-		expect(await names(ro)).toEqual(['list_tables', 'describe_table', 'query']);
-		expect(await names(rw)).toEqual(['list_tables', 'describe_table', 'query', 'execute']);
+		expect(await names(ro)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query']);
+		expect(await names(rw)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query', 'execute']);
 		const denied = await rpc(ro, 'tools/call', { name: 'execute', arguments: { sql: 'DELETE FROM t' } });
 		expect(denied.body.result?.isError ?? !!denied.body.error).toBe(true);
+	});
+
+	test('delivers the usage guide with the connection', async () => {
+		const start = await rpc(ro, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+		const { instructions } = start.body.result;
+		expect(instructions).toContain('읽기 전용');
+		expect(instructions).toContain('read_guide');
+		// Claude Code는 긴 안내를 잘라 낸다.
+		expect(instructions.length).toBeLessThan(2000);
+		const tool = (await rpc(rw, 'tools/call', { name: 'read_guide', arguments: {} })).body.result.content[0].text;
+		expect(tool).toContain('## 안전하게 쓰기');
+		expect(tool).not.toContain('claude mcp add');
+		const resource = (await rpc(rw, 'resources/read', { uri: 'dibibox://guide' })).body.result.contents[0].text;
+		expect(resource).toBe(tool);
+	});
+
+	test('fills the downloadable skill with this database address', () => {
+		const file = skillFile('https://db.example.com', 'tester', 'main');
+		expect(file).toStartWith('---\nname: dibibox-main\n');
+		expect(file).toContain('https://db.example.com/api/tester/main/mcp');
+		expect(file).not.toContain('계정명');
+		expect(file).not.toContain('127.0.0.1');
 	});
 
 	test('query is read-only and execute follows the /exec rules', async () => {

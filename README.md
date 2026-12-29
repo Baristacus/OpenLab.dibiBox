@@ -192,6 +192,8 @@ garage admin-token create --scope ListBuckets,GetBucketInfo,CreateBucket,UpdateB
 
 문서는 `/api/docs`, 에이전트 안내는 [SKILL.md](SKILL.md)에 있습니다.
 
+MCP로 연결하면 이 안내가 함께 전달됩니다(연결할 때 핵심 안내, `read_guide` 도구와 `dibibox://guide` 리소스로 전체 안내). 데이터베이스 상세의 API 키 탭에서는 주소가 채워진 스킬 파일을 받을 수 있습니다.
+
 ## 패스키 로그인
 
 관리 화면의 **보안** 메뉴에서 패스키를 등록하면 지문, 얼굴, 기기 PIN으로 로그인할 수 있습니다. 비밀번호 로그인은 그대로 남습니다.

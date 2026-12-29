@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, Copy, KeyRound, Plug, Plus } from '@lucide/svelte';
+	import { Check, Copy, KeyRound, Plug, Plus, Download } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import { copyText } from '#lib/clipboard.js';
@@ -92,6 +92,15 @@
 			아래에서 발급한 키를 <code>DIBIBOX_KEY</code> 환경 변수에 넣고 실행합니다.
 		{/if}
 	</p>
+	<div class="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+		<p class="min-w-0 flex-1 basis-64 text-xs text-muted-foreground">
+			연결하면 사용 안내가 함께 전달됩니다. 프로젝트에 스킬로 넣으려면 파일을 받아
+			<code class="break-all">.claude/skills/dibibox-{database}/SKILL.md</code>에 두세요. 키는 들어 있지 않습니다.
+		</p>
+		<Button size="sm" variant="outline" href="/databases/{database}/skill" download="SKILL.md" data-sveltekit-reload>
+			<Download />스킬 문서 받기
+		</Button>
+	</div>
 </section>
 
 <section class="flex shrink-0 flex-col gap-3">

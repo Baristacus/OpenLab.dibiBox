@@ -123,7 +123,7 @@ describe('OAuth', () => {
 		expect((await exchange(code, { resource: `${origin}/api/tester/second/mcp` })).body.error).toBe('invalid_target');
 		const tokens = (await exchange(code)).body;
 		expect(tokens).toMatchObject({ token_type: 'Bearer', scope: 'read' });
-		expect((await tools(tokens.access_token)).names).toEqual(['list_tables', 'describe_table', 'query']);
+		expect((await tools(tokens.access_token)).names).toEqual(['read_guide', 'list_tables', 'describe_table', 'query']);
 		expect((await tools(tokens.access_token, 'second')).status).toBe(401);
 		// 갱신 토큰으로는 접속할 수 없고, OAuth 토큰은 HTTP API에서 받지 않는다.
 		expect((await tools(tokens.refresh_token)).status).toBe(401);
