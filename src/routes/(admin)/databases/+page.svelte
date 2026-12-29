@@ -24,7 +24,7 @@
 				<li>
 					<a
 						href="/databases/{database.name}"
-						class="group flex h-full flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-brand-orange/60 hover:shadow-md focus-visible:border-brand-orange motion-reduce:transform-none"
+						class="group flex h-full flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition-colors hover:border-brand-orange/60 focus-visible:border-brand-orange"
 					>
 						<div class="flex items-center gap-3">
 							<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10">
