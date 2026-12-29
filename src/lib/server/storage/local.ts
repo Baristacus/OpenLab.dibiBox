@@ -10,11 +10,11 @@ import { seal, unseal } from '../secrets.ts';
  * 앱이 정한 이름이 파일 경로가 되지 않으므로 경로를 벗어날 수 없다. 계정 이름은 `_`로 시작할 수 없어 겹치지 않는다.
  */
 
-/** S3 요청을 관리 화면 주소와 같은 곳에서 받으므로, 화면 경로와 겹치는 이름은 쓰지 않는다. */
+/** S3 요청(/버킷/이름)을 관리 화면 주소와 같은 곳에서 받으므로, 화면 경로와 겹치는 이름은 쓰지 않는다. */
 const RESERVED = new Set(['api', 'databases', 'docs', 'login', 'logout', 'oauth', 's3', 'security', 'setup', 'src', 'static', 'storage', 'vendor']);
 
-const NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
-export const couldBeBucket = (name: string) => NAME.test(name) && !RESERVED.has(name);
+/** 요청 주소의 첫 칸이 버킷 이름(S3)이나 계정 이름(공개 주소)일 수 있는가 */
+export const couldBeStorage = (first: string) => /^[a-z0-9][a-z0-9.-]{0,62}$/.test(first) && !RESERVED.has(first);
 
 export interface LocalBucket {
 	id: string;
@@ -46,8 +46,14 @@ export const findBucket = (accountId: string, id: string) =>
 export const bucketById = (id: string) =>
 	systemDb().query('SELECT * FROM local_buckets WHERE id = $id').get({ id }) as LocalBucket | null;
 
-export const findByName = (name: string) =>
-	systemDb().query('SELECT * FROM local_buckets WHERE name = $name').get({ name }) as LocalBucket | null;
+export const findByName = (accountId: string, name: string) =>
+	systemDb().query('SELECT * FROM local_buckets WHERE account_id = $accountId AND name = $name').get({ accountId, name }) as LocalBucket | null;
+
+/** 공개 주소(/계정명/버킷)의 버킷 */
+export const findByPath = (account: string, name: string) =>
+	systemDb()
+		.query('SELECT b.* FROM local_buckets b JOIN accounts a ON a.id = b.account_id WHERE a.name = $account AND b.name = $name')
+		.get({ account, name }) as LocalBucket | null;
 
 function owned(accountId: string, id: string) {
 	const bucket = findBucket(accountId, id);
@@ -91,8 +97,7 @@ export const getBucket = (accountId: string, id: string) => view(owned(accountId
 
 export function createBucket(accountId: string, name: string) {
 	if (RESERVED.has(name)) throw new AppError(400, 'INVALID_REQUEST', `'${name}'은 dibiBox 버킷 이름으로 쓸 수 없습니다.`);
-	// 요청 주소의 첫 칸으로 버킷을 찾으므로 계정이 달라도 이름이 겹칠 수 없다.
-	if (findByName(name)) throw new AppError(400, 'INVALID_REQUEST', '같은 이름의 dibiBox 버킷이 있습니다.');
+	if (findByName(accountId, name)) throw new AppError(400, 'INVALID_REQUEST', '같은 이름의 dibiBox 버킷이 있습니다.');
 	const id = newId();
 	systemDb()
 		.query('INSERT INTO local_buckets (id, account_id, name, created_at) VALUES ($id, $accountId, $name, $now)')

@@ -41,7 +41,7 @@
 		['S3 주소', data.connection.s3_endpoint],
 		['리전', data.connection.region],
 		['버킷', bucket.name],
-		...(bucket.public ? [['공개 주소', `${data.connection.s3_endpoint}/${bucket.name}/`]] : [])
+		...(bucket.public ? [['공개 주소', data.publicBase]] : [])
 	]);
 	/** 방금 복사한 값. 같은 버튼에만 표시한다. */
 	let copied = $state('');

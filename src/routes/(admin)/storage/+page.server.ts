@@ -32,6 +32,6 @@ export const actions = {
 		const target = form.get('target') === 'garage' ? 'garage' : 'local';
 		const result = await attempt(async () => ({ id: await createBucket(locals.account!.id, name, target, quotaInput(form.get('maxSize'), 1024 ** 3)) }));
 		if ('status' in result) return result;
-		redirect(303, `/storage/${result.id}`);
+		redirect(303, `/storage/${name}`);
 	}
 };

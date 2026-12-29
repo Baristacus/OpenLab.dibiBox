@@ -37,7 +37,11 @@ describe('storage', () => {
 	test('buckets, quotas and keys', async () => {
 		await expect(storage.createBucket('1', 'A!', 'garage')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
 		const id = await storage.createBucket('1', 'blog-images', 'garage');
-		await expect(storage.createBucket('1', 'blog-images', 'garage')).rejects.toMatchObject({ code: 'STORAGE_ERROR' });
+		await expect(storage.createBucket('1', 'blog-images', 'garage')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		await expect(storage.createBucket('1', 'blog-images')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		expect(await storage.resolveBucket('1', 'blog-images')).toBe(id);
+		expect(await storage.resolveBucket('1', id)).toBe(id);
+		await expect(storage.resolveBucket('1', 'missing')).rejects.toMatchObject({ code: 'BUCKET_NOT_FOUND' });
 		await storage.setQuotas('1', id, { maxSize: 1024, maxObjects: null });
 		await expect(storage.setQuotas('1', id, { maxSize: -1, maxObjects: null })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
 		const made = await storage.createKey('1', id, 'web', false);
@@ -47,7 +51,7 @@ describe('storage', () => {
 			quotas: { maxSize: 1024, maxObjects: null },
 			keys: [{ name: 'web', managed: true, read: true, write: false }]
 		});
-		expect(await storage.bucketNames('1')).toEqual([{ id, name: 'blog-images', local: false }]);
+		expect(await storage.bucketNames('1')).toEqual([{ id, name: 'blog-images', ref: 'blog-images', local: false }]);
 		expect(await storage.removeKey('1', id, made.accessKeyId)).toEqual({ deleted: true });
 		expect(fake.keys.size).toBe(0);
 	});

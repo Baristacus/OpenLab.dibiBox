@@ -32,7 +32,7 @@
 			{#each data.buckets as bucket (bucket.id)}
 				<li>
 					<a
-						href="/storage/{bucket.id}"
+						href="/storage/{bucket.ref}"
 						class="group flex h-full flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs transition-colors hover:border-brand-orange/60 focus-visible:border-brand-orange"
 					>
 						<div class="flex items-center gap-3">

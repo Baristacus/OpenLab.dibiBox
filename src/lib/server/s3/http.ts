@@ -283,12 +283,12 @@ async function objectRequest(request: Request, auth: Signature, bucket: local.Lo
 }
 
 /**
- * 공개 버킷의 파일을 서명 없이 받는다. 해당하지 않으면 null을 돌려줘, 비공개 버킷이 있는지 드러나지 않게 한다.
+ * 공개 버킷의 파일을 서명 없이 /계정명/버킷/이름으로 받는다. 해당하지 않으면 null을 돌려줘, 비공개 버킷이 있는지 드러나지 않게 한다.
  * 주소의 질의는 보지 않는다. 받는 쪽이 파일 형식 같은 응답 헤더를 바꿀 수 없다.
  */
-function anonymous(request: Request, first: string, rest: string[]) {
+function anonymous(request: Request, account: string, [name = '', ...rest]: string[]) {
 	if (request.method !== 'GET' && request.method !== 'HEAD') return null;
-	const bucket = local.findByName(decode(first));
+	const bucket = local.findByPath(decode(account), decode(name));
 	const key = rest.map(decode).join('/');
 	const object = bucket?.public && key ? local.getObject(bucket.id, key) : null;
 	if (!bucket || !object) return null;
@@ -303,7 +303,7 @@ export async function handleS3(request: Request, url: URL): Promise<Response | n
 	const [, first = '', ...rest] = url.pathname.split('/');
 	// 브라우저의 사전 요청에는 서명이 없다. 버킷이 있는지 드러나지 않게 이름 모양만 본다.
 	if (request.method === 'OPTIONS') {
-		if (!request.headers.has('access-control-request-method') || !rest.length || !local.couldBeBucket(first)) return null;
+		if (!request.headers.has('access-control-request-method') || !rest.length || !local.couldBeStorage(first)) return null;
 		return empty(204, {
 			'access-control-allow-methods': 'GET, HEAD, PUT, POST, DELETE',
 			'access-control-allow-headers': request.headers.get('access-control-request-headers') ?? '*',
@@ -334,7 +334,8 @@ export async function handleS3(request: Request, url: URL): Promise<Response | n
 			);
 		}
 		if (name !== own.name) {
-			if (!local.findByName(name)) throw new AppError(404, 'NoSuchBucket', '버킷이 없습니다.');
+			// 버킷 이름은 계정마다 따로라, 키의 계정 안에서만 찾는다.
+			if (!local.findByName(own.account_id, name)) throw new AppError(404, 'NoSuchBucket', '버킷이 없습니다.');
 			throw new AppError(403, 'AccessDenied', '이 키로는 쓸 수 없는 버킷입니다.');
 		}
 		const write = () => {

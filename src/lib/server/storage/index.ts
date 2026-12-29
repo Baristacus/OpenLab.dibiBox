@@ -66,17 +66,39 @@ export function disconnect(accountId: string) {
 
 const bucketName = (bucket: { id: string; globalAliases: string[] }) => bucket.globalAliases[0] ?? bucket.id.slice(0, 16);
 
+/*
+ * 화면 주소(/storage/이름)에는 이름을 쓴다. Garage에 같은 이름의 버킷이 이미 있거나 이름이 없는 버킷은
+ * 구분할 수 없으므로 ID를 쓴다.
+ */
+const refOf = (bucket: { id: string; name: string; storage: 'local' | 'garage' }, taken: Set<string>, named = true) =>
+	bucket.storage === 'garage' && (!named || taken.has(bucket.name)) ? bucket.id : bucket.name;
+
+/** 화면 주소의 이름이나 ID를 버킷 ID로 바꾼다. */
+export async function resolveBucket(accountId: string, ref: string) {
+	const own = local.findByName(accountId, ref) ?? local.findBucket(accountId, ref);
+	if (own) return own.id;
+	if (!row(accountId)) throw new AppError(404, 'BUCKET_NOT_FOUND', '버킷이 없습니다.');
+	const found = (await client(accountId).listBuckets()).find((b) => b.id === ref || b.globalAliases[0] === ref);
+	if (!found) throw new AppError(404, 'BUCKET_NOT_FOUND', '버킷이 없습니다.');
+	return found.id;
+}
+
 /** 사이드바에 쓴다. Garage가 느려도 화면이 기다리지 않게 짧게 끊는다. */
 export async function bucketNames(accountId: string) {
-	let remote: { id: string; name: string; local: boolean }[] = [];
+	const own = local.names(accountId).map((b) => ({ ...b, ref: b.name, local: true }));
+	const taken = new Set(own.map((b) => b.name));
+	let remote: typeof own = [];
 	if (row(accountId)) {
 		try {
-			remote = (await client(accountId, 2000).listBuckets()).map((b) => ({ id: b.id, name: bucketName(b), local: false }));
+			remote = (await client(accountId, 2000).listBuckets()).map((b) => {
+				const bucket = { id: b.id, name: bucketName(b), storage: 'garage' as const };
+				return { id: b.id, name: bucket.name, ref: refOf(bucket, taken, !!b.globalAliases[0]), local: false };
+			});
 		} catch {
 			// 접속하지 못해도 로컬 버킷은 보여 준다.
 		}
 	}
-	return [...local.names(accountId).map((b) => ({ ...b, local: true })), ...remote].sort((a, b) => a.name.localeCompare(b.name));
+	return [...own, ...remote].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function view(info: BucketInfo) {
@@ -106,6 +128,7 @@ const byName = (a: Bucket, b: Bucket) => a.name.localeCompare(b.name);
 /** 로컬과 Garage의 버킷. Garage에 접속하지 못하면 로컬만 담고 이유를 함께 돌려준다. */
 export async function listBuckets(accountId: string) {
 	const buckets: Bucket[] = local.listBuckets(accountId);
+	const taken = new Set(buckets.map((b) => b.name));
 	let problem = '';
 	if (row(accountId)) {
 		try {
@@ -117,7 +140,7 @@ export async function listBuckets(accountId: string) {
 			problem = error.message;
 		}
 	}
-	return { buckets: buckets.sort(byName), problem };
+	return { buckets: buckets.sort(byName).map((b) => ({ ...b, ref: refOf(b, taken, b.name !== b.id.slice(0, 16)) })), problem };
 }
 
 export const getBucket = async (accountId: string, id: string): Promise<Bucket> =>
@@ -132,6 +155,8 @@ export async function createBucket(accountId: string, name: string, target: 'loc
 		throw invalid('버킷 이름은 영문 소문자, 숫자, 하이픈, 점으로 3~63자이며 글자나 숫자로 시작하고 끝납니다.');
 	const quotas = { maxSize: maxSize === 0 ? null : maxSize, maxObjects: null };
 	checkQuotas(quotas);
+	// 화면 주소가 이름이므로 두 저장소를 통틀어 같은 이름을 만들지 않는다.
+	if ((await bucketNames(accountId)).some((b) => b.name === name)) throw invalid('같은 이름의 버킷이 있습니다.');
 	if (target === 'local') {
 		const id = local.createBucket(accountId, name);
 		local.setQuotas(accountId, id, quotas);

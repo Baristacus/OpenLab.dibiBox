@@ -2,36 +2,38 @@ import { error, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
 import { quotaInput } from '#lib/server/storage/quota.ts';
-import { createKey, deleteBucket, getBucket, getConnection, removeKey, setPublic, setQuotas } from '#lib/server/storage/index.ts';
+import { createKey, deleteBucket, getBucket, getConnection, removeKey, resolveBucket, setPublic, setQuotas } from '#lib/server/storage/index.ts';
 
 /** 로컬 버킷의 S3 주소는 dibiBox 주소 그대로다. 리전은 아무 값이나 받는다. */
 export const load = async ({ locals, params, url }) => {
 	try {
-		const bucket = await getBucket(locals.account!.id, params.id);
+		const bucket = await getBucket(locals.account!.id, await resolveBucket(locals.account!.id, params.name));
 		const connection =
 			bucket.storage === 'local' ? { s3_endpoint: url.origin, region: 'us-east-1' } : getConnection(locals.account!.id)!;
-		return { connection, bucket };
+		return { connection, bucket, publicBase: `${url.origin}/${locals.account!.name}/${bucket.name}/` };
 	} catch (cause) {
 		if (cause instanceof AppError) error(cause.status, cause.message);
 		throw cause;
 	}
 };
 
+const idOf = (accountId: string, params: { name: string }) => resolveBucket(accountId, params.name);
+
 export const actions = {
 	issue: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		return attempt(async () => ({
-			key: await createKey(locals.account!.id, params.id, String(form.get('name') ?? ''), form.get('permission') === 'rw')
+			key: await createKey(locals.account!.id, await idOf(locals.account!.id, params), String(form.get('name') ?? ''), form.get('permission') === 'rw')
 		}));
 	},
 	revoke: async ({ request, locals, params }) => {
 		const keyId = String((await request.formData()).get('id'));
-		return attempt(async () => removeKey(locals.account!.id, params.id, keyId));
+		return attempt(async () => removeKey(locals.account!.id, await idOf(locals.account!.id, params), keyId));
 	},
 	quotas: async ({ request, locals, params }) => {
 		const form = await request.formData();
 		return attempt(async () => {
-			await setQuotas(locals.account!.id, params.id, {
+			await setQuotas(locals.account!.id, await idOf(locals.account!.id, params), {
 				maxSize: quotaInput(form.get('maxSize'), 1024 ** 3),
 				maxObjects: quotaInput(form.get('maxObjects'), 1)
 			});
@@ -41,14 +43,14 @@ export const actions = {
 	visibility: async ({ request, locals, params }) => {
 		const open = (await request.formData()).get('public') === 'on';
 		return attempt(async () => {
-			setPublic(locals.account!.id, params.id, open);
+			setPublic(locals.account!.id, await idOf(locals.account!.id, params), open);
 			return { visibility: open };
 		});
 	},
 	delete: async ({ request, locals, params }) => {
 		const confirm = String((await request.formData()).get('confirm') ?? '');
 		const result = await attempt(async () => {
-			await deleteBucket(locals.account!.id, params.id, confirm);
+			await deleteBucket(locals.account!.id, await idOf(locals.account!.id, params), confirm);
 			return {};
 		});
 		if ('status' in result) return result;

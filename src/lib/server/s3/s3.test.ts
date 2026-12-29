@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { systemDb } from '../db/system.ts';
+import { MIGRATIONS, systemDb } from '../db/system.ts';
 import * as storage from '../storage/index.ts';
 import { quotaInput } from '../storage/quota.ts';
 import { chunkSignature, verify, type Signature } from './auth.ts';
@@ -164,7 +165,7 @@ describe('local storage S3 API', () => {
 		const key = await storage.createKey('1', id, 'app', true);
 		const s3 = client(key, 'site');
 		await s3.write('img/한글 1.png', 'png', { type: 'image/png' });
-		const url = `${origin}/site/img/${encodeURIComponent('한글 1.png')}`;
+		const url = `${origin}/tester/site/img/${encodeURIComponent('한글 1.png')}`;
 		expect(await (await fetch(url)).text()).toBe('app');
 		storage.setPublic('1', id, true);
 		const got = await fetch(url + '?response-content-type=text/html');
@@ -175,7 +176,8 @@ describe('local storage S3 API', () => {
 		expect((await fetch(url, { method: 'HEAD' })).status).toBe(200);
 		expect((await fetch(url, { headers: { 'if-none-match': got.headers.get('etag')! } })).status).toBe(304);
 		// 목록, 없는 파일, 쓰기는 열리지 않는다.
-		for (const path of ['/site', '/site/', '/site?list-type=2', '/site/none.png'])
+		// 계정명이 없거나 다른 주소로는 받지 못한다.
+		for (const path of ['/site/img/x', '/other/site/img/x', '/tester', '/tester/site', '/tester/site/', '/tester/site?list-type=2', '/tester/site/none.png'])
 			expect(await (await fetch(origin + path)).text()).toBe('app');
 		for (const method of ['PUT', 'POST', 'DELETE']) expect((await fetch(url, { method, body: 'x' })).status).toBe(404);
 		expect(await s3.file('img/한글 1.png').text()).toBe('png');
@@ -218,11 +220,40 @@ describe('local storage S3 API', () => {
 		expect(['', ' ', '0', '2', 'abc'].map((v) => quotaInput(v, 10))).toEqual([null, null, null, 20, NaN]);
 	});
 
-	test('names that collide with app routes or another account are refused', async () => {
+	test('bucket names belong to an account and cannot collide with app routes', async () => {
 		await expect(storage.createBucket('1', 'databases')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		await expect(storage.createBucket('1', 'photos')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
 		systemDb().run("INSERT INTO accounts VALUES ('2', 'other', 'x', 0)");
-		await expect(storage.createBucket('2', 'photos')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		// 다른 계정은 같은 이름을 쓸 수 있고, 키는 자기 계정의 버킷만 본다.
+		const theirs = await storage.createBucket('2', 'photos');
+		const key = await storage.createKey('2', theirs, 'app', true);
+		await client(key, 'photos').write('mine.txt', 'theirs');
+		expect(await client().exists('mine.txt')).toBe(false);
+		await expect(client(key, 'secret-bucket').write('x', 'x')).rejects.toMatchObject({ code: 'NoSuchBucket' });
+		storage.setPublic('2', theirs, true);
+		expect(await (await fetch(`${origin}/other/photos/mine.txt`)).text()).toBe('theirs');
+		expect(await (await fetch(`${origin}/tester/photos/mine.txt`)).text()).toBe('app');
 		await expect(storage.getBucket('2', bucketId)).rejects.toMatchObject({ code: 'STORAGE_NOT_CONNECTED' });
 		await expect(storage.removeKey('2', bucketId, rw.accessKeyId)).rejects.toMatchObject({ code: 'STORAGE_NOT_CONNECTED' });
 	});
+});
+
+test('widening bucket names keeps existing buckets, keys and files', () => {
+	const db = new Database(':memory:', { strict: true });
+	db.run('PRAGMA foreign_keys = OFF');
+	const apply = (step: (typeof MIGRATIONS)[number]) => (typeof step === 'string' ? db.run(step) : step(db));
+	MIGRATIONS.slice(0, -1).forEach(apply);
+	db.run("INSERT INTO accounts VALUES ('1', 'a', 'x', 0), ('2', 'b', 'x', 0)");
+	db.run("INSERT INTO local_buckets VALUES ('k', '1', 'photos', 10, NULL, 5, 1)");
+	db.run("INSERT INTO local_keys VALUES ('key', 'k', 'app', 's', 1, 0)");
+	db.run("INSERT INTO local_objects VALUES ('k', 'a.txt', 'f', 1, 'e', '{}', 0)");
+	apply(MIGRATIONS.at(-1)!);
+	db.run('PRAGMA foreign_keys = ON');
+	expect(db.query('SELECT * FROM local_buckets').get()).toMatchObject({ id: 'k', name: 'photos', max_size: 10, created_at: 5, public: 1 });
+	expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
+	db.run("INSERT INTO local_buckets (id, account_id, name, created_at) VALUES ('m', '2', 'photos', 0)");
+	// 딸린 행은 여전히 버킷과 함께 지워진다.
+	db.run("DELETE FROM local_buckets WHERE id = 'k'");
+	expect(db.query('SELECT * FROM local_keys').all()).toEqual([]);
+	expect(db.query('SELECT * FROM local_objects').all()).toEqual([]);
 });

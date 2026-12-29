@@ -145,7 +145,23 @@ export const MIGRATIONS: (string | ((db: Database) => void))[] = [
 		PRIMARY KEY (upload_id, number)
 	);
 	`,
-	'ALTER TABLE local_buckets ADD COLUMN public INTEGER NOT NULL DEFAULT 0;'
+	'ALTER TABLE local_buckets ADD COLUMN public INTEGER NOT NULL DEFAULT 0;',
+	// 버킷 이름을 서버 전체가 아니라 계정마다 하나로 바꾼다. 외래 키를 끈 상태라 딸린 행은 남는다.
+	`
+	CREATE TABLE local_buckets_new (
+		id TEXT NOT NULL PRIMARY KEY,
+		account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		max_size INTEGER,
+		max_objects INTEGER,
+		created_at INTEGER NOT NULL,
+		public INTEGER NOT NULL DEFAULT 0,
+		UNIQUE (account_id, name)
+	);
+	INSERT INTO local_buckets_new SELECT id, account_id, name, max_size, max_objects, created_at, public FROM local_buckets;
+	DROP TABLE local_buckets;
+	ALTER TABLE local_buckets_new RENAME TO local_buckets;
+	`
 ];
 
 /** system.db의 새 행에 붙이는 ID(UUIDv7). 만든 순서대로 정렬된다. */

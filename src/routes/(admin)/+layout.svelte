@@ -68,7 +68,7 @@
 							{const children = $derived(
 								link.href === '/databases'
 									? data.databaseNames.map((name) => ({ href: `/databases/${name}`, name, local: false }))
-									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.id}`, name: bucket.name, local: bucket.local }))
+									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.ref}`, name: bucket.name, local: bucket.local }))
 							)}
 							{#if children.length}
 								<Sidebar.MenuSub class="mr-0 ml-5.5 gap-1">
