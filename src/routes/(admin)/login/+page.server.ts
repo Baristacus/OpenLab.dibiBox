@@ -1,16 +1,12 @@
 import { redirect } from '@sveltejs/kit';
 import { createFirstAccount, hasAccount, startSession, verifyLogin } from '#lib/server/auth/index.ts';
+import { destination } from '#lib/server/auth/destination.ts';
 import { attempt } from '#lib/server/auth/form.ts';
-
-// 로그인 뒤에는 관리 화면이나, 로그인하러 오기 전의 OAuth 허용 화면으로만 보낸다.
-const destination = (url: URL) => {
-	const next = url.searchParams.get('next');
-	return next?.startsWith('/oauth/authorize?') ? next : '/databases';
-};
+import { hasPasskey, supportsPasskey } from '#lib/server/auth/passkeys.ts';
 
 export const load = ({ locals, url }) => {
 	if (locals.account) redirect(303, destination(url));
-	return { setup: !hasAccount() };
+	return { setup: !hasAccount(), passkey: supportsPasskey(url) && hasPasskey() };
 };
 
 export const actions = {

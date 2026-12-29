@@ -4,7 +4,7 @@
 	import Logo from '#lib/components/logo.svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { docsLink, sections } from '#lib/nav.js';
+	import { docsLink, sections, securityLink } from '#lib/nav.js';
 
 	let { data, children } = $props();
 	let creating = $state(false);
@@ -12,7 +12,7 @@
 	const tile = 'flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-white ring-1 ring-white/10';
 </script>
 
-{#snippet item(link: (typeof sections)[number] | typeof docsLink)}
+{#snippet item(link: (typeof sections)[number] | typeof docsLink | typeof securityLink)}
 	{const active = $derived(page.url.pathname === link.href)}
 	{const sidebar = Sidebar.useSidebar()}
 	<Sidebar.MenuItem>
@@ -105,6 +105,7 @@
 			</Sidebar.Content>
 			<Sidebar.Footer class="mt-3">
 				<Sidebar.Menu class="gap-2">
+					{@render item(securityLink)}
 					{@render item(docsLink)}
 					<Sidebar.MenuItem>
 						<form method="POST" action="/logout">

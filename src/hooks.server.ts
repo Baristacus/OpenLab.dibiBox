@@ -15,13 +15,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// localhost와 127.0.0.1은 브라우저에게 다른 출처라서, 설정한 주소 하나로 모아야 폼 전송이 된다.
 	const host = event.request.headers.get('host') ?? '';
 	const signedIn = route?.startsWith('/(admin)') || route === '/oauth/authorize';
+	// 로그인 화면과 패스키 로그인 주소는 로그인 전에도 연다.
+	const open = route === '/(admin)/login' || route === '/(admin)/login/passkey';
 	if (signedIn && event.url.hostname === '127.0.0.1' && host.startsWith('localhost:')) {
 		redirect(307, event.url.href);
 	}
 	// 관리 화면은 세션으로, /api는 키로만 확인한다. 폼 액션까지 여기서 한 번에 막는다.
 	if (signedIn) {
 		event.locals.account = readSession(event.cookies, event.url.protocol === 'https:');
-		if (!event.locals.account && route !== '/(admin)/login') {
+		if (!event.locals.account && !open) {
 			const next = route === '/oauth/authorize' ? `?next=${encodeURIComponent(event.url.pathname + event.url.search)}` : '';
 			redirect(303, `/login${next}`);
 		}

@@ -1,11 +1,33 @@
 <script lang="ts">
+	import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
+	import { Fingerprint } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Logo from '#lib/components/logo.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { passkeyMessage, postJson } from '#lib/passkey.js';
 
 	let { data, form } = $props();
+	let pending = $state(false);
+	let passkeyError = $state('');
+
+	async function loginWithPasskey() {
+		pending = true;
+		passkeyError = '';
+		// 로그인 뒤 돌아갈 곳(next)은 주소에 실려 있다.
+		const endpoint = `/login/passkey${page.url.search}`;
+		try {
+			const { options } = await postJson<{ options: PublicKeyCredentialRequestOptionsJSON }>(endpoint, {});
+			const response = await startAuthentication({ optionsJSON: options });
+			const { location } = await postJson<{ location: string }>(endpoint, { response });
+			window.location.assign(location);
+		} catch (error) {
+			passkeyError = passkeyMessage(error);
+			pending = false;
+		}
+	}
 </script>
 
 <svelte:head><title>{data.setup ? '처음 설정' : '로그인'} · dibiBox</title></svelte:head>
@@ -42,6 +64,12 @@
 			{#if form?.message}<p class="text-sm text-destructive" role="alert">{form.message}</p>{/if}
 			<Button type="submit">{data.setup ? '계정 만들기' : '로그인'}</Button>
 		</form>
+			{#if data.passkey}
+				<div class="mt-4 grid gap-2 border-t pt-4">
+					<Button variant="outline" disabled={pending} onclick={loginWithPasskey}><Fingerprint />패스키로 로그인</Button>
+					{#if passkeyError}<p class="text-sm text-destructive" role="alert">{passkeyError}</p>{/if}
+				</div>
+			{/if}
 		</div>
 	</div>
 </main>

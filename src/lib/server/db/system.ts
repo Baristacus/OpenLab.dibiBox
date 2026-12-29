@@ -76,6 +76,19 @@ const MIGRATIONS = [
 		expires_at INTEGER NOT NULL,
 		used_at INTEGER
 	);
+	`,
+	`
+	CREATE TABLE passkeys (
+		id INTEGER PRIMARY KEY,
+		account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+		credential_id TEXT NOT NULL UNIQUE,
+		public_key BLOB NOT NULL,
+		counter INTEGER NOT NULL,
+		transports TEXT NOT NULL,
+		name TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		last_used_at INTEGER
+	);
 	`
 ];
 

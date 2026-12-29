@@ -1,0 +1,132 @@
+<script lang="ts">
+	import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
+	import { Fingerprint, Plus } from '@lucide/svelte';
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import PageBody from '#lib/components/common/page-body.svelte';
+	import PageHeader from '#lib/components/common/page-header.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { formatAgo, formatTime } from '#lib/format.js';
+	import { passkeyMessage, postJson } from '#lib/passkey.js';
+
+	let { data, form } = $props();
+	let adding = $state(false);
+	let name = $state('');
+	let password = $state('');
+	let pending = $state(false);
+	let message = $state('');
+
+	async function add(event: SubmitEvent) {
+		event.preventDefault();
+		pending = true;
+		message = '';
+		try {
+			const { options } = await postJson<{ options: PublicKeyCredentialCreationOptionsJSON }>('/security/register', {
+				password
+			});
+			const response = await startRegistration({ optionsJSON: options });
+			await postJson('/security/register', { response, name });
+			await invalidateAll();
+			adding = false;
+			name = '';
+		} catch (error) {
+			message = passkeyMessage(error);
+		}
+		password = '';
+		pending = false;
+	}
+</script>
+
+<PageHeader title="보안" description="관리 화면에 로그인하는 방법">
+	{#snippet actions()}
+		{#if data.supported}
+			<Button
+				size="sm"
+				onclick={() => {
+					message = '';
+					adding = true;
+				}}
+			>
+				<Plus />패스키 등록
+			</Button>
+		{/if}
+	{/snippet}
+</PageHeader>
+
+<PageBody>
+	{#if !data.supported}
+		<p class="shrink-0 rounded-2xl border border-brand-orange bg-card p-5">
+			지금 주소에서는 패스키를 쓸 수 없습니다. 패스키는 <strong>HTTPS 도메인</strong>이나
+			<strong>localhost</strong>에서만 동작합니다. IP 주소로 접속 중이라면 설정의 <code>ORIGIN</code>을 도메인이나
+			localhost 주소로 바꾸세요.
+		</p>
+	{/if}
+
+	<section class="flex shrink-0 flex-col gap-3">
+		<div class="flex items-baseline gap-2">
+			<h2 class="text-base font-bold">패스키</h2>
+			<span class="text-xs text-muted-foreground">{data.passkeys.length}개</span>
+		</div>
+		<p class="text-muted-foreground">
+			지문, 얼굴, 기기 PIN으로 로그인합니다. 기기를 잃어버릴 때를 위해 비밀번호 로그인은 그대로 남습니다.
+		</p>
+		{#if form && 'message' in form}<p class="text-destructive" role="alert">{form.message}</p>{/if}
+		{#if data.passkeys.length}
+			<ul class="grid grid-cols-1 gap-2">
+				{#each data.passkeys as passkey (passkey.id)}
+					<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
+						<span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10">
+							<Fingerprint class="size-5" />
+						</span>
+						<span class="flex min-w-40 flex-1 flex-col gap-0.5">
+							<span class="truncate font-bold" title={passkey.name}>{passkey.name}</span>
+							<span class="text-xs text-muted-foreground">
+								<span title={formatTime(passkey.created_at)}>{formatAgo(passkey.created_at)} 등록</span>
+								· <span title={formatTime(passkey.last_used_at)}>마지막 사용 {formatAgo(passkey.last_used_at)}</span>
+							</span>
+						</span>
+						<form
+							method="POST"
+							action="?/remove"
+							class="ml-auto"
+							{@attach enhance(({ cancel }) => {
+								if (!confirm(`'${passkey.name}' 패스키를 삭제할까요? 이 패스키로는 더 이상 로그인할 수 없습니다.`)) cancel();
+							})}
+						>
+							<input type="hidden" name="id" value={passkey.id} />
+							<Button type="submit" size="sm" variant="outline">삭제</Button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">등록한 패스키가 없습니다.</p>
+		{/if}
+	</section>
+</PageBody>
+
+<Dialog.Root bind:open={adding}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>패스키 등록</Dialog.Title>
+			<Dialog.Description>비밀번호를 확인한 뒤 기기의 안내에 따라 등록합니다.</Dialog.Description>
+		</Dialog.Header>
+		<form onsubmit={add} class="grid gap-4">
+			<div class="grid gap-2">
+				<Label for="passkey-name">이름</Label>
+				<Input id="passkey-name" bind:value={name} autocomplete="off" placeholder="예: 내 노트북" maxlength={60} required />
+			</div>
+			<div class="grid gap-2">
+				<Label for="passkey-password">비밀번호</Label>
+				<Input id="passkey-password" type="password" bind:value={password} autocomplete="current-password" required />
+			</div>
+			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+			<Dialog.Footer>
+				<Button type="submit" disabled={pending}>등록</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
