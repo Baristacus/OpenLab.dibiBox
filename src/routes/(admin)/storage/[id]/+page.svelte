@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, Copy, Gauge, HardDrive, KeyRound, Plus, Trash2 } from '@lucide/svelte';
+	import { Check, Copy, Gauge, Globe, HardDrive, KeyRound, Plus, Trash2 } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { copyText } from '#lib/clipboard.js';
 	import PageBody from '#lib/components/common/page-body.svelte';
@@ -40,7 +40,8 @@
 	const address = $derived([
 		['S3 주소', data.connection.s3_endpoint],
 		['리전', data.connection.region],
-		['버킷', bucket.name]
+		['버킷', bucket.name],
+		...(bucket.public ? [['공개 주소', `${data.connection.s3_endpoint}/${bucket.name}/`]] : [])
 	]);
 	/** 방금 복사한 값. 같은 버튼에만 표시한다. */
 	let copied = $state('');
@@ -69,6 +70,9 @@
 			<span class={[tile, navy]}><HardDrive class="size-5" /></span>
 			<span class="truncate text-lg font-bold">{bucket.name}</span>
 			<span class={['shrink-0 rounded-full px-2 py-0.5 text-xs', bucket.storage === 'local' ? 'bg-brand-orange font-semibold text-brand-navy' : 'bg-muted text-muted-foreground']}>{bucket.storage === 'local' ? 'dibiBox' : 'Garage'}</span>
+			{#if bucket.public}
+				<span class="flex shrink-0 items-center gap-1 rounded-full border border-brand-orange px-2 py-0.5 text-xs"><Globe class="size-3" />공개</span>
+			{/if}
 		</div>
 		<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
 			{#each stats as [label, value] (label)}
@@ -81,7 +85,7 @@
 		<ul class="flex w-full flex-col gap-2 border-t pt-4">
 			{#each address as [label, value] (label)}
 				<li class="flex items-center gap-3 rounded-lg bg-muted py-1 pr-1 pl-3">
-					<span class="w-14 shrink-0 text-xs font-semibold text-muted-foreground">{label}</span>
+					<span class="w-16 shrink-0 text-xs font-semibold text-muted-foreground">{label}</span>
 					<code class="min-w-0 flex-1 text-xs break-all">{value}</code>
 					<Button size="icon-sm" variant="ghost" aria-label="{label} 복사" onclick={() => copy(value)}>
 						{#if copied === value}<Check />{:else}<Copy />{/if}
@@ -147,6 +151,35 @@
 			<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">이 버킷을 쓰는 키가 없습니다.</p>
 		{/if}
 	</section>
+
+	{#if bucket.storage === 'local'}
+		<section class={['flex shrink-0 flex-wrap items-center gap-4', card]}>
+			<span class={[tile, navy]}><Globe class="size-5" /></span>
+			<div class="min-w-0 flex-1 basis-64">
+				<h2 class="text-base font-bold">공개 읽기 <span class="text-xs font-normal text-muted-foreground">{bucket.public ? '켜짐' : '꺼짐'}</span></h2>
+				<p class="text-muted-foreground">
+					{#if bucket.public}
+						'공개 주소' 뒤에 파일 이름을 붙이면 누구나 받을 수 있습니다. 올리기, 지우기, 목록 보기는 키가 필요합니다.
+					{:else}
+						켜면 주소를 아는 사람은 누구나 파일을 받을 수 있습니다. 블로그나 홈페이지의 이미지에 씁니다.
+					{/if}
+				</p>
+			</div>
+			<form
+				method="POST"
+				action="?/visibility"
+				{@attach enhance(({ cancel }) => {
+					const text = bucket.public
+						? '공개 읽기를 끌까요? 이 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.'
+						: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 공개 읽기를 켤까요?`;
+					if (!confirm(text)) cancel();
+				})}
+			>
+				<input type="hidden" name="public" value={bucket.public ? 'off' : 'on'} />
+				<Button type="submit" variant="outline">{bucket.public ? '끄기' : '켜기'}</Button>
+			</form>
+		</section>
+	{/if}
 
 	<div class="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-2">
 		<section class={['flex flex-col gap-4', card]}>

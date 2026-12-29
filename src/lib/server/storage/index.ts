@@ -85,6 +85,7 @@ function view(info: BucketInfo) {
 		storage: 'garage' as 'local' | 'garage',
 		id: info.id,
 		name: bucketName(info),
+		public: false,
 		created: info.created,
 		bytes: info.bytes,
 		objects: info.objects,
@@ -133,6 +134,11 @@ export async function setQuotas(accountId: string, id: string, quotas: BucketInf
 		if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) throw invalid('용량 제한은 0보다 큰 수이거나 비워 둡니다.');
 	if (local.findBucket(accountId, id)) return local.setQuotas(accountId, id, quotas);
 	await client(accountId).setQuotas(id, quotas);
+}
+
+export function setPublic(accountId: string, id: string, open: boolean) {
+	if (!local.findBucket(accountId, id)) throw invalid('공개 읽기는 dibiBox 버킷에서만 켤 수 있습니다.');
+	local.setPublic(accountId, id, open);
 }
 
 /** 키를 만들어 이 버킷의 권한을 준다. 비밀키는 여기서 한 번만 돌려준다. */

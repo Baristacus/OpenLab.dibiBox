@@ -157,6 +157,31 @@ describe('local storage S3 API', () => {
 		await expect(s3.write('a', '1')).rejects.toMatchObject({ code: 'InvalidAccessKeyId' });
 	});
 
+	test('public buckets serve files without a signature, and nothing else', async () => {
+		const id = await storage.createBucket('1', 'site');
+		const key = await storage.createKey('1', id, 'app', true);
+		const s3 = client(key, 'site');
+		await s3.write('img/한글 1.png', 'png', { type: 'image/png' });
+		const url = `${origin}/site/img/${encodeURIComponent('한글 1.png')}`;
+		expect(await (await fetch(url)).text()).toBe('app');
+		storage.setPublic('1', id, true);
+		const got = await fetch(url + '?response-content-type=text/html');
+		expect(await got.text()).toBe('png');
+		expect(got.headers.get('content-type')).toBe('image/png');
+		expect(got.headers.get('cache-control')).toBe('public, max-age=3600');
+		expect(got.headers.get('content-security-policy')).toBe('sandbox');
+		expect((await fetch(url, { method: 'HEAD' })).status).toBe(200);
+		expect((await fetch(url, { headers: { 'if-none-match': got.headers.get('etag')! } })).status).toBe(304);
+		// 목록, 없는 파일, 쓰기는 열리지 않는다.
+		for (const path of ['/site', '/site/', '/site?list-type=2', '/site/none.png'])
+			expect(await (await fetch(origin + path)).text()).toBe('app');
+		for (const method of ['PUT', 'POST', 'DELETE']) expect((await fetch(url, { method, body: 'x' })).status).toBe(404);
+		expect(await s3.file('img/한글 1.png').text()).toBe('png');
+		storage.setPublic('1', id, false);
+		expect(await (await fetch(url)).text()).toBe('app');
+		expect(() => storage.setPublic('2', id, true)).toThrow();
+	});
+
 	test('names that collide with app routes or another account are refused', async () => {
 		await expect(storage.createBucket('1', 'databases')).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
 		systemDb().run("INSERT INTO accounts VALUES ('2', 'other', 'x', 0)");

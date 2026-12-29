@@ -20,6 +20,8 @@ export interface LocalBucket {
 	max_size: number | null;
 	max_objects: number | null;
 	created_at: number;
+	/** 1이면 서명 없이 파일을 받을 수 있다. */
+	public: number;
 }
 
 export interface LocalObject {
@@ -69,6 +71,7 @@ export function view(bucket: LocalBucket) {
 		storage: 'local' as 'local' | 'garage',
 		id: bucket.id,
 		name: bucket.name,
+		public: !!bucket.public,
 		created: new Date(bucket.created_at).toISOString(),
 		...usage(bucket.id),
 		quotas: { maxSize: bucket.max_size, maxObjects: bucket.max_objects },
@@ -99,6 +102,12 @@ export function setQuotas(accountId: string, id: string, quotas: { maxSize: numb
 	systemDb()
 		.query('UPDATE local_buckets SET max_size = $maxSize, max_objects = $maxObjects WHERE id = $id')
 		.run({ id, ...quotas });
+}
+
+/** 공개 읽기. 올리기, 지우기, 목록은 켜도 키가 필요하다. */
+export function setPublic(accountId: string, id: string, open: boolean) {
+	owned(accountId, id);
+	systemDb().query('UPDATE local_buckets SET public = $open WHERE id = $id').run({ id, open: open ? 1 : 0 });
 }
 
 export function createKey(accountId: string, bucketId: string, name: string, write: boolean) {

@@ -39,6 +39,9 @@
 							<span class={tile}><HardDrive class="size-5" /></span>
 							<span class="truncate text-base font-bold" title={bucket.name}>{bucket.name}</span>
 							<span class={['shrink-0 rounded-full px-2 py-0.5 text-xs', bucket.storage === 'local' ? 'bg-brand-orange font-semibold text-brand-navy' : 'bg-muted text-muted-foreground']}>{bucket.storage === 'local' ? 'dibiBox' : 'Garage'}</span>
+								{#if bucket.public}
+									<span class="shrink-0 rounded-full border border-brand-orange px-2 py-0.5 text-xs">공개</span>
+								{/if}
 							<ChevronRight class="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-orange" />
 						</div>
 						<div class="flex gap-4 text-muted-foreground">

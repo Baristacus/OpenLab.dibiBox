@@ -144,7 +144,8 @@ export const MIGRATIONS: (string | ((db: Database) => void))[] = [
 		etag TEXT NOT NULL,
 		PRIMARY KEY (upload_id, number)
 	);
-	`
+	`,
+	'ALTER TABLE local_buckets ADD COLUMN public INTEGER NOT NULL DEFAULT 0;'
 ];
 
 /** system.db의 새 행에 붙이는 ID(UUIDv7). 만든 순서대로 정렬된다. */

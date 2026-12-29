@@ -5,7 +5,7 @@ import { readBody } from './body.ts';
 
 /*
  * 로컬 저장소의 S3 API(경로 방식 /버킷/이름). 관리 화면과 같은 주소에서 받되, S3 서명이 있는 요청만 처리한다.
- * 쿠키를 쓰지 않고 서명만 믿으므로 CORS는 모든 출처에 열어 브라우저에서 바로 올리고 받게 한다.
+ * 공개 버킷의 파일 받기만 서명 없이 받는다. 쿠키를 쓰지 않고 서명만 믿으므로 CORS는 모든 출처에 열어 브라우저에서 바로 올리고 받게 한다.
  */
 
 const cors = {
@@ -270,7 +270,23 @@ async function objectRequest(request: Request, auth: Signature, bucket: local.Lo
 	return empty(200, { etag: `"${etag}"` });
 }
 
-/** S3 요청이 아니면 null을 돌려준다. */
+/**
+ * 공개 버킷의 파일을 서명 없이 받는다. 해당하지 않으면 null을 돌려줘, 비공개 버킷이 있는지 드러나지 않게 한다.
+ * 주소의 질의는 보지 않는다. 받는 쪽이 파일 형식 같은 응답 헤더를 바꿀 수 없다.
+ */
+function anonymous(request: Request, first: string, rest: string[]) {
+	if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+	const bucket = local.findByName(decode(first));
+	const key = rest.map(decode).join('/');
+	const object = bucket?.public && key ? local.getObject(bucket.id, key) : null;
+	if (!bucket || !object) return null;
+	const response = download(request, bucket, object, new Map());
+	// 올릴 때 정한 값이 없으면 한 시간 동안 다시 묻지 않는다.
+	if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'public, max-age=3600');
+	return response;
+}
+
+/** S3 요청도 공개 파일 요청도 아니면 null을 돌려준다. */
 export async function handleS3(request: Request, url: URL): Promise<Response | null> {
 	const [, first = '', ...rest] = url.pathname.split('/');
 	// 브라우저의 사전 요청에는 서명이 없으므로 로컬 버킷 주소인지로 가른다.
@@ -282,8 +298,9 @@ export async function handleS3(request: Request, url: URL): Promise<Response | n
 			'access-control-max-age': '3600'
 		});
 	}
-	if (!signed(request, url)) return null;
 	try {
+		if (!signed(request, url)) return anonymous(request, first, rest);
+
 		let key: local.LocalBucket | null = null;
 		let canWrite = false;
 		const auth = verify(request, url, (accessKeyId) => {

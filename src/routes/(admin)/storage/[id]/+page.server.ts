@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
-import { createKey, deleteBucket, getBucket, getConnection, removeKey, setQuotas } from '#lib/server/storage/index.ts';
+import { createKey, deleteBucket, getBucket, getConnection, removeKey, setPublic, setQuotas } from '#lib/server/storage/index.ts';
 
 /** 로컬 버킷의 S3 주소는 dibiBox 주소 그대로다. 리전은 아무 값이나 받는다. */
 export const load = async ({ locals, params, url }) => {
@@ -40,6 +40,13 @@ export const actions = {
 				maxObjects: optional(form.get('maxObjects'), 1)
 			});
 			return { saved: true };
+		});
+	},
+	visibility: async ({ request, locals, params }) => {
+		const open = (await request.formData()).get('public') === 'on';
+		return attempt(async () => {
+			setPublic(locals.account!.id, params.id, open);
+			return { visibility: open };
 		});
 	},
 	delete: async ({ request, locals, params }) => {
