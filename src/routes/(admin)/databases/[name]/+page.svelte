@@ -2,6 +2,7 @@
 	import { Check, Copy, Database, Download, Play, SquareTerminal, Table2, Trash2, Upload, Wrench, Eye, KeyRound } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { copyText } from '#lib/clipboard.js';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
@@ -40,7 +41,7 @@
 	);
 	let copied = $state('');
 	async function copy(url: string) {
-		await navigator.clipboard.writeText(url);
+		if (!(await copyText(url))) return;
 		copied = url;
 		setTimeout(() => (copied = ''), 1500);
 	}

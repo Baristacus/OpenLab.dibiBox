@@ -2,6 +2,7 @@
 	import { KeyRound, Plug, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { copyText } from '#lib/clipboard.js';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
@@ -32,8 +33,7 @@
 	let copied = $state(false);
 
 	async function copy(key: string) {
-		await navigator.clipboard.writeText(key);
-		copied = true;
+		copied = await copyText(key);
 	}
 	const command = $derived(`claude mcp add --transport http ${database} ${page.url.origin}/api/${account}/${database}/mcp`);
 	let commandCopied = $state(false);
@@ -152,8 +152,7 @@
 		size="sm"
 		variant="outline"
 		onclick={async () => {
-			await navigator.clipboard.writeText(command);
-			commandCopied = true;
+			commandCopied = await copyText(command);
 		}}
 	>
 		{commandCopied ? '복사됨' : '복사'}
