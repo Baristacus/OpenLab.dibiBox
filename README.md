@@ -345,6 +345,10 @@ OAuth 주소는 `ORIGIN`을 기준으로 만듭니다. 다른 기기나 웹 서�
 - 실행이 10초를 넘는 SQL은 중단합니다(`DIBIBOX_QUERY_TIMEOUT_MS`로 바꿉니다). 기다리는 요청이 1,000개를 넘으면 503으로 거절합니다.
 - 로그인은 접속 주소마다 5번 실패하면 10분 동안 막습니다. 리버스 프록시를 쓰면 [HTTPS 붙이기](#4-https-붙이기)의 `ADDRESS_HEADER` 설정을 꼭 하세요.
 
+## 지원
+
+개인 프로젝트라 버그 제보와 수정 요청은 받지 않습니다. MIT 라이선스이니 자유롭게 가져다 고쳐 쓰세요.
+
 ## 라이선스
 
 MIT. 글꼴 SUIT는 SIL Open Font License를 따릅니다(`src/lib/assets/fonts/SUIT-LICENSE.txt`).
