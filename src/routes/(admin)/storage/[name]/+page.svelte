@@ -203,7 +203,7 @@
 							const ok = await askConfirm(
 								bucket.public
 									? { title: '공개 읽기를 끌까요?', description: '공개 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.', action: '끄기' }
-									: { title: '공개 읽기를 켤까요?', description: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 이미 올려 둔 사진의 촬영 위치는 지워지지 않습니다.`, action: '켜기' }
+									: { title: '공개 읽기를 켤까요?', description: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 이미 올려 둔 사진과 동영상의 촬영 위치는 지워지지 않습니다.`, action: '켜기' }
 							);
 							if (!ok) cancel();
 						})}

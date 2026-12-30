@@ -3,7 +3,7 @@
 	import { Fingerprint, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { askConfirm } from '#lib/confirm.svelte.js';
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -30,7 +30,7 @@
 			});
 			const response = await startRegistration({ optionsJSON: options });
 			await postJson('/security/register', { response, name });
-			await invalidateAll();
+			await refreshAll();
 			adding = false;
 			name = '';
 		} catch (error) {

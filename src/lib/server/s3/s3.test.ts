@@ -303,11 +303,11 @@ test('the sidebar lists dibiBox buckets in the order they were made', async () =
 
 test('the admin file list is paged by name', async () => {
 	const id = await storage.createBucket('1', 'paged');
-	for (let i = 0; i < 51; i++) await uploadFile('1', id, '', new File(['x'], `${String(i).padStart(2, '0')}.txt`));
+	for (let i = 0; i < 26; i++) await uploadFile('1', id, '', new File(['x'], `${String(i).padStart(2, '0')}.txt`));
 	const first = await listFiles('1', id);
-	expect([first.files.length, first.more, first.page]).toEqual([50, true, 1]);
+	expect([first.files.length, first.more, first.page]).toEqual([25, true, 1]);
 	const last = await listFiles('1', id, 9);
-	expect([last.files.map((f) => f.key), last.more, last.page]).toEqual([['50.txt'], false, 2]);
+	expect([last.files.map((f) => f.key), last.more, last.page]).toEqual([['25.txt'], false, 2]);
 });
 
 test('photos uploaded to a public bucket lose their location but keep everything else', async () => {

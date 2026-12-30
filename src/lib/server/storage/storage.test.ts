@@ -97,12 +97,12 @@ describe('storage', () => {
 			expect((await storage.getBucket('1', id)).keys).toEqual([]);
 			await removeFile('1', id, key);
 			await expect(openFile('1', id, key)).rejects.toMatchObject({ code: 'NoSuchKey' });
-			// 50개씩 나눠 보이고, 끝을 넘긴 쪽은 마지막 쪽이 된다.
-			for (let i = 0; i < 51; i++) await uploadFile('1', id, 'many', new File(['x'], `${String(i).padStart(2, '0')}.txt`));
+			// 25개씩 나눠 보이고, 끝을 넘긴 쪽은 마지막 쪽이 된다.
+			for (let i = 0; i < 26; i++) await uploadFile('1', id, 'many', new File(['x'], `${String(i).padStart(2, '0')}.txt`));
 			const first = await listFiles('1', id);
 			const second = await listFiles('1', id, 2);
-			expect([first.files.length, first.more, first.page]).toEqual([50, true, 1]);
-			expect([second.files.map((f) => f.key), second.more, second.page]).toEqual([['many/50.txt'], false, 2]);
+			expect([first.files.length, first.more, first.page]).toEqual([25, true, 1]);
+			expect([second.files.map((f) => f.key), second.more, second.page]).toEqual([['many/25.txt'], false, 2]);
 			expect((await listFiles('1', id, 9)).page).toBe(2);
 			expect(await takenNames('1', id, ['many/00.txt', 'many/none.txt'])).toEqual(['many/00.txt']);
 			for (const file of [...first.files, ...second.files]) await removeFile('1', id, file.key);

@@ -130,7 +130,7 @@
 
 			{#if bucket.public}
 				<p class="text-xs text-muted-foreground">
-					공개 버킷입니다. 여기서 올리는 JPEG 사진은 촬영 위치를 지우고 저장합니다. HEIC, PNG, 동영상 등과 S3 앱으로 올리는 파일은 지우지 않습니다.
+					공개 버킷입니다. 여기서 올리는 사진(JPEG, PNG, HEIC)과 동영상(MP4, MOV)은 촬영 위치를 지우고 저장합니다. 다른 형식과 S3 앱으로 올리는 파일은 지우지 않습니다.
 				</p>
 			{/if}
 
@@ -215,11 +215,11 @@
 			</div>
 			{#if stored.page > 1 || stored.more}
 				<nav class="flex items-center justify-end gap-2" aria-label="파일 목록 쪽">
-					<Button size="sm" variant="outline" disabled={stored.page === 1} href={stored.page === 1 ? undefined : `?page=${stored.page - 1}`} data-sveltekit-noscroll>
+					<Button size="sm" variant="outline" disabled={stored.page === 1} href={stored.page === 1 ? undefined : `?page=${stored.page - 1}`} data-sveltekit-reset={false}>
 						이전
 					</Button>
 					<span class="tabular-nums">{stored.page}쪽</span>
-					<Button size="sm" variant="outline" disabled={!stored.more} href={stored.more ? `?page=${stored.page + 1}` : undefined} data-sveltekit-noscroll>
+					<Button size="sm" variant="outline" disabled={!stored.more} href={stored.more ? `?page=${stored.page + 1}` : undefined} data-sveltekit-reset={false}>
 						다음
 					</Button>
 				</nav>

@@ -1,12 +1,12 @@
 import { AppError } from '../errors.ts';
 import { createKey, fileKey, getBucket, getConnection, removeKey } from './index.ts';
 import * as local from './local.ts';
-import { isJpeg, removeLocation } from './photo.ts';
+import { mediaType, removeLocation } from './photo.ts';
 
 /* 관리 화면에서 파일을 올리고 지우는 기능. dibiBox 버킷은 직접 다루고, Garage 버킷은 S3 주소로 접속한다. */
 
 /** 화면 한 쪽에 보이는 파일 수 */
-export const PAGE_SIZE = 50;
+export const PAGE_SIZE = 25;
 
 const within = <T>(work: Promise<T>, ms = 15_000) =>
 	Promise.race([
@@ -89,7 +89,7 @@ export async function uploadFile(accountId: string, bucketId: string, folder: st
 		return key;
 	}
 	local.checkObjectCount(own, key);
-	// 누구나 받는 버킷에는 사진의 촬영 위치를 남기지 않는다.
+	// 누구나 받는 버킷에는 사진과 동영상의 촬영 위치를 남기지 않는다.
 	const content = own.public ? await withoutLocation(file) : file;
 	const written = await local.writeFile(own, content.stream() as unknown as AsyncIterable<Uint8Array>, { key });
 	await local.putObject(own, key, {
@@ -102,7 +102,7 @@ export async function uploadFile(accountId: string, bucketId: string, folder: st
 }
 
 async function withoutLocation(file: File): Promise<Blob> {
-	if (!isJpeg(new Uint8Array(await file.slice(0, 2).arrayBuffer()))) return file;
+	if (!mediaType(new Uint8Array(await file.slice(0, 12).arrayBuffer()))) return file;
 	const data = new Uint8Array(await file.arrayBuffer());
 	removeLocation(data);
 	return new Blob([data]);
