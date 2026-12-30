@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { systemDb } from '../db/system.ts';
 import { fakeGarage, fakeGarageS3 } from './fake-garage.ts';
-import { fileExists, listFiles, openFile, removeFile, uploadFile } from './files.ts';
+import { listFiles, openFile, removeFile, takenNames, uploadFile } from './files.ts';
 import * as storage from './index.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-storage-'));
@@ -104,7 +104,7 @@ describe('storage', () => {
 			expect([first.files.length, first.more, first.page]).toEqual([50, true, 1]);
 			expect([second.files.map((f) => f.key), second.more, second.page]).toEqual([['many/50.txt'], false, 2]);
 			expect((await listFiles('1', id, 9)).page).toBe(2);
-			expect([await fileExists('1', id, 'many/00.txt'), await fileExists('1', id, 'many/none.txt')]).toEqual([true, false]);
+			expect(await takenNames('1', id, ['many/00.txt', 'many/none.txt'])).toEqual(['many/00.txt']);
 			for (const file of [...first.files, ...second.files]) await removeFile('1', id, file.key);
 			// Garage에서 키를 지워도 다시 만든다.
 			for (const [keyId, value] of fake.keys) if (value.name === storage.FILE_KEY_NAME) fake.keys.delete(keyId);

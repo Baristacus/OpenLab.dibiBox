@@ -60,9 +60,11 @@ export async function listFiles(accountId: string, bucketId: string, page = 1) {
 	};
 }
 
-export async function fileExists(accountId: string, bucketId: string, key: string) {
+/** keys 가운데 이미 있는 파일 이름 */
+export async function takenNames(accountId: string, bucketId: string, keys: string[]) {
 	const { own, s3 } = await open(accountId, bucketId);
-	return own ? !!local.getObject(bucketId, key) : remote(s3.exists(key));
+	const found = await Promise.all(keys.map((key) => (own ? !!local.getObject(bucketId, key) : remote(s3.exists(key)))));
+	return keys.filter((_, i) => found[i]);
 }
 
 /** 폴더와 파일 이름으로 저장할 이름을 만든다. */

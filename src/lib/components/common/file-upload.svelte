@@ -1,0 +1,108 @@
+<script lang="ts" module>
+	export interface UploadItem {
+		file: File;
+		state: 'waiting' | 'uploading' | 'failed';
+		/** 올리지 못한 이유 */
+		message: string;
+	}
+</script>
+
+<script lang="ts">
+	import { File as FileIcon, FileImage, FileUp, LoaderCircle, X } from '@lucide/svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { formatSize } from '#lib/format.js';
+
+	/* 끌어다 놓거나 눌러서 파일을 고르고, 올리기 전 목록을 보여 준다. 올리는 일은 부모가 한다. */
+	let { items = $bindable(), maxSize, busy = false }: { items: UploadItem[]; maxSize: number; busy?: boolean } = $props();
+
+	let dragging = $state(false);
+	let notice = $state('');
+
+	const total = $derived(items.reduce((sum, item) => sum + item.file.size, 0));
+
+	function add(files: File[]) {
+		const big = files.filter((file) => file.size > maxSize);
+		notice = big.length ? `${big.map((file) => `${file.name} (${formatSize(file.size)})`).join(', ')}은 ${formatSize(maxSize)}를 넘어 올릴 수 없습니다.` : '';
+		const added = files.filter((file) => file.size <= maxSize);
+		// 같은 이름을 다시 고르면 새로 고른 것으로 바꾼다.
+		const names = new Set(added.map((file) => file.name));
+		items = [...items.filter((item) => !names.has(item.file.name)), ...added.map((file) => ({ file, state: 'waiting' as const, message: '' }))];
+	}
+
+	function drop(event: DragEvent) {
+		event.preventDefault();
+		dragging = false;
+		if (busy) return;
+		const entries = Array.from(event.dataTransfer?.items ?? [], (item) => item.webkitGetAsEntry());
+		if (entries.some((entry) => entry?.isDirectory)) {
+			notice = '폴더는 놓을 수 없습니다. 파일을 골라 놓고, 폴더는 아래에 이름으로 적어 주세요.';
+			return;
+		}
+		add(Array.from(event.dataTransfer?.files ?? []));
+	}
+</script>
+
+<!-- 영역을 벗어난 곳에 놓아도 브라우저가 파일을 열어 화면을 떠나지 않게 한다. -->
+<svelte:window ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
+
+<div class="flex flex-col gap-3">
+	<label
+		class={[
+			'flex flex-col items-center gap-1 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:border-brand-orange',
+			busy ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:border-brand-orange hover:bg-brand-orange/5',
+			dragging && 'border-brand-orange bg-brand-orange/10'
+		]}
+		ondragover={(e) => {
+			e.preventDefault();
+			dragging = !busy;
+		}}
+		ondragleave={(e) => {
+			if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragging = false;
+		}}
+		ondrop={drop}
+	>
+		<FileUp class="mb-1 size-6 text-muted-foreground" />
+		<span class="font-bold">파일을 여기에 끌어다 놓거나 눌러서 고르세요</span>
+		<span class="text-xs text-muted-foreground">여러 개를 고를 수 있습니다. 파일 하나에 {formatSize(maxSize)}까지</span>
+		<input
+			type="file"
+			multiple
+			class="sr-only"
+			disabled={busy}
+			onchange={(e) => {
+				add(Array.from(e.currentTarget.files ?? []));
+				// 뺀 파일을 다시 고를 수 있게 비운다.
+				e.currentTarget.value = '';
+			}}
+		/>
+	</label>
+
+	{#if notice}<p class="text-destructive" role="alert">{notice}</p>{/if}
+
+	{#if items.length}
+		<p class="text-xs text-muted-foreground">올릴 파일 {items.length}개 · {formatSize(total)}</p>
+		<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+			{#each items as item (item.file.name)}
+				<li class={['flex items-center gap-3 rounded-xl border p-3', item.state === 'failed' && 'border-destructive/40 bg-destructive/5']}>
+					<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+						{#if item.state === 'uploading'}
+							<LoaderCircle class="size-4 animate-spin" />
+						{:else if item.file.type.startsWith('image/')}
+							<FileImage class="size-4" />
+						{:else}
+							<FileIcon class="size-4" />
+						{/if}
+					</span>
+					<span class="flex min-w-0 flex-1 flex-col">
+						<span class="truncate font-bold" title={item.file.name}>{item.file.name}</span>
+						<span class="text-xs text-muted-foreground">{formatSize(item.file.size)}{item.state === 'uploading' ? ' · 올리는 중' : ''}</span>
+						{#if item.message}<span class="text-xs text-destructive" role="alert">{item.message}</span>{/if}
+					</span>
+					<Button size="icon-sm" variant="ghost" disabled={busy} aria-label="{item.file.name} 빼기" onclick={() => (items = items.filter((other) => other !== item))}>
+						<X />
+					</Button>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, Copy, FileUp, Gauge, Globe, HardDrive, KeyRound, Plus, Trash2, Wrench } from '@lucide/svelte';
+	import { Check, CircleCheck, CircleX, Copy, FileUp, Gauge, Globe, HardDrive, KeyRound, Plus, Stethoscope, Trash2, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import FilesPanel from './files-panel.svelte';
@@ -23,6 +23,7 @@
 		void id;
 		return 'files';
 	});
+	let checking = $state(false);
 	let adding = $derived.by(() => {
 		void id;
 		return false;
@@ -212,7 +213,43 @@
 					</form>
 				</section>
 			{/if}
-			<section class={['flex flex-col gap-4', card, bucket.storage === 'garage' && 'md:col-span-2']}>
+			{#if bucket.storage === 'garage'}
+				<section class={['flex flex-col gap-4', card]}>
+					<div class="flex items-center gap-3">
+						<span class={[tile, navy]}><Stethoscope class="size-5" /></span>
+						<h2 class="text-base font-bold">연결 점검</h2>
+					</div>
+					<p class="text-muted-foreground">
+						잠깐 쓰는 키를 만들어 작은 파일을 올리고 받고 지운 뒤 키를 삭제합니다. dibiBox 서버에서 S3 주소로 접속합니다.
+					</p>
+					{#if form && 'steps' in form && form.steps}
+						<ul class="flex flex-col gap-1">
+							{#each form.steps as step (step.name)}
+								<li class="flex flex-wrap items-center gap-2">
+									{#if step.ok}<CircleCheck class="size-4 text-brand-orange" />{:else}<CircleX class="size-4 text-destructive" />{/if}
+									<span>{step.name} {step.ok ? '성공' : '실패'}</span>
+									{#if step.detail}<span class="text-xs break-all text-destructive">{step.detail}</span>{/if}
+								</li>
+							{/each}
+						</ul>
+					{/if}
+					<form
+						method="POST"
+						action="?/check"
+						class="mt-auto"
+						{@attach enhance(() => {
+							checking = true;
+							return async ({ update }) => {
+								await update();
+								checking = false;
+							};
+						})}
+					>
+						<Button type="submit" variant="outline" disabled={checking}>{checking ? '점검 중' : '점검하기'}</Button>
+					</form>
+				</section>
+			{/if}
+			<section class={['flex flex-col gap-4', card]}>
 				<div class="flex items-center gap-3">
 					<span class={[tile, navy]}><Gauge class="size-5" /></span>
 					<h2 class="text-base font-bold">용량 제한</h2>

@@ -1,9 +1,12 @@
 <script lang="ts">
-	import { CircleCheck, CircleX, ExternalLink, FileUp, Stethoscope } from '@lucide/svelte';
-	import { enhance } from '$app/forms';
+	import { Download, ExternalLink, FileUp } from '@lucide/svelte';
+	import { deserialize, enhance } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
+	import FileUpload, { type UploadItem } from '#lib/components/common/file-upload.svelte';
 	import { copyText } from '#lib/clipboard.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { formatSize, formatTime } from '#lib/format.js';
@@ -17,12 +20,80 @@
 	} = $props();
 
 	let busy = $state(false);
-	let tooBig = $state('');
+	let items = $state<UploadItem[]>([]);
+	let folder = $state('');
+	let problem = $state('');
+	let done = $state('');
 	let copied = $state('');
 	/** 파일 이름 → 로그인 정보 없이 요청한 결과 */
 	let access = $state<Record<string, string>>({});
 
-	const limit = $derived(formatSize(maxUpload));
+	/** 서버가 저장하는 이름과 같은 규칙: 앞뒤와 겹친 /를 없애고 풀어 쓴 한글을 합친다. */
+	const keyOf = (name: string) => `${folder}/${name}`.normalize('NFC').split('/').filter(Boolean).join('/');
+	const badFolder = $derived(folder.split('/').some((part) => part === '.' || part === '..'));
+	const example = $derived(keyOf(items[0]?.file.name ?? '파일이름.png'));
+
+	async function takenNames(keys: string[]) {
+		const response = await fetch(`/storage/${bucket.name}/file`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ keys })
+		}).catch(() => null);
+		// 확인하지 못했으면 덮어쓰지 않도록 올리지 않는다.
+		if (!response?.ok) throw new Error('같은 이름의 파일이 있는지 확인하지 못해 올리지 않았습니다.');
+		return ((await response.json()) as { taken: string[] }).taken;
+	}
+
+	/** 파일 하나를 올린다. 올리지 못하면 이유를 돌려준다. */
+	async function send(file: File, into: string) {
+		const body = new FormData();
+		body.set('file', file);
+		body.set('folder', into);
+		try {
+			const response = await fetch('?/upload', { method: 'POST', body, headers: { accept: 'application/json', 'x-sveltekit-action': 'true' } });
+			const result = deserialize(await response.text());
+			if (result.type === 'success') return '';
+			return result.type === 'failure' ? String(result.data?.message) : '올리지 못했습니다.';
+		} catch {
+			return '올리지 못했습니다. 로그인과 네트워크를 확인하세요.';
+		}
+	}
+
+	async function upload() {
+		busy = true;
+		problem = done = '';
+		const into = folder;
+		try {
+			const taken = await takenNames(items.map((item) => keyOf(item.file.name)));
+			if (
+				taken.length &&
+				!(await askConfirm({
+					title: taken.length === 1 ? `'${taken[0]}' 파일을 덮어쓸까요?` : `같은 이름의 파일 ${taken.length}개를 덮어쓸까요?`,
+					description: taken.length === 1 ? '같은 이름의 파일이 있습니다.' : taken.join(', '),
+					action: '덮어쓰기',
+					destructive: true
+				}))
+			)
+				return;
+			let count = 0;
+			// 하나씩 보내, 실패한 파일만 목록에 남긴다.
+			for (const item of [...items]) {
+				item.state = 'uploading';
+				item.message = await send(item.file, into);
+				if (item.message) item.state = 'failed';
+				else {
+					count++;
+					items = items.filter((other) => other !== item);
+				}
+			}
+			if (count) done = `${count}개를 올렸습니다.`;
+			if (count) await refreshAll();
+		} catch (error) {
+			problem = (error as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
 	const fileUrl = (key: string) => `/storage/${bucket.name}/file?key=${encodeURIComponent(key)}`;
 	const addressOf = (key: string) => publicBase + key.split('/').map(encodeURIComponent).join('/');
 
@@ -52,42 +123,37 @@
 	</h2>
 
 	{#if stored.problem}
-		<p class="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-destructive" role="alert">{stored.problem}</p>
+		<p class="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-destructive" role="alert">{stored.problem} <span class="block text-xs">'설정과 삭제' 탭의 연결 점검으로 어디서 막히는지 확인할 수 있습니다.</span></p>
 	{:else}
-		<form
-			method="POST"
-			action="?/upload&page={stored.page}"
-			enctype="multipart/form-data"
-			{@attach enhance(async ({ formData, cancel }) => {
-				const file = formData.get('file');
-				const folder = String(formData.get('folder') ?? '');
-				tooBig = file instanceof File && file.size > maxUpload ? `파일 하나는 ${limit}까지 올릴 수 있습니다.` : '';
-				if (tooBig) return cancel();
-				const key = [folder, file instanceof File ? file.name : ''].join('/').normalize('NFC').split('/').filter(Boolean).join('/');
-				// 목록은 한 쪽만 보이므로 같은 이름이 있는지는 서버에 묻는다.
-				busy = true;
-				const found = await fetch(fileUrl(key), { method: 'HEAD', cache: 'no-store' }).catch(() => null);
-				const exists = found?.status === 200;
-				const ok = !exists || (await askConfirm({ title: `'${key}' 파일을 덮어쓸까요?`, description: '같은 이름의 파일이 있습니다.', action: '덮어쓰기', destructive: true }));
-				// 확인하지 못했으면 덮어쓰지 않도록 올리지 않는다.
-				if (found?.status !== 200 && found?.status !== 404) tooBig = '같은 이름의 파일이 있는지 확인하지 못해 올리지 않았습니다.';
-				if (!ok || tooBig) {
-					busy = false;
-					return cancel();
-				}
-				return async ({ update }) => {
-					await update();
-					busy = false;
-				};
-			})}
-			class="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-4 shadow-xs"
-		>
-			<Input name="file" type="file" class="max-w-sm grow basis-48" aria-label="올릴 파일" required />
-			<Input name="folder" class="w-44" placeholder="폴더 (선택)" aria-label="폴더" autocomplete="off" />
-			<Button type="submit" disabled={busy}>{busy ? '올리는 중' : '올리기'}</Button>
-			<span class="text-xs text-muted-foreground">파일 하나에 {limit}까지</span>
-			{#if tooBig}<p class="w-full text-destructive" role="alert">{tooBig}</p>{/if}
-		</form>
+		<div class="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs">
+			<FileUpload bind:items maxSize={maxUpload} {busy} />
+
+			<div class="grid gap-2">
+				<Label for="upload-folder">저장할 폴더 <span class="font-normal text-muted-foreground">(선택)</span></Label>
+				<Input id="upload-folder" bind:value={folder} disabled={busy} placeholder="예: posts/2026" autocomplete="off" autocapitalize="none" class="max-w-md" />
+				<ul class="list-disc pl-4 text-xs text-muted-foreground">
+					<li>비워 두면 버킷의 맨 위에 저장합니다.</li>
+					<li><code>/</code>로 여러 단계를 만듭니다. 폴더를 미리 만들 필요는 없습니다.</li>
+					<li>폴더는 파일 이름의 앞부분이 됩니다. 공개 주소와 앱에서도 이 이름을 그대로 씁니다.</li>
+				</ul>
+				{#if badFolder}
+					<p class="text-destructive" role="alert">폴더 이름으로 <code>.</code>이나 <code>..</code>는 쓸 수 없습니다.</p>
+				{:else}
+					<p class="text-xs">
+						저장되는 이름 <code class="rounded bg-muted px-1.5 py-0.5 break-all">{example}</code>
+						{#if items.length > 1}<span class="text-muted-foreground">외 {items.length - 1}개</span>{/if}
+					</p>
+				{/if}
+			</div>
+
+			<div class="flex flex-wrap items-center gap-3">
+				<Button disabled={busy || !items.length || badFolder} onclick={upload}>
+					<FileUp />{busy ? '올리는 중' : items.length ? `${items.length}개 올리기` : '올리기'}
+				</Button>
+				{#if done}<span role="status">{done}</span>{/if}
+				{#if problem}<span class="text-destructive" role="alert">{problem}</span>{/if}
+			</div>
+		</div>
 
 		{#if stored.files.length}
 			<div class="overflow-hidden rounded-2xl border bg-card shadow-xs">
@@ -113,6 +179,9 @@
 									<span class="flex justify-end gap-2">
 										<Button size="sm" variant="outline" href={fileUrl(file.key)} target="_blank" data-sveltekit-reload>
 											<ExternalLink />열기
+										</Button>
+										<Button size="sm" variant="outline" href="{fileUrl(file.key)}&download" download data-sveltekit-reload>
+											<Download />다운로드
 										</Button>
 										{#if bucket.public}
 											<Button size="sm" variant="outline" onclick={() => probe(file.key)}>외부 접속 확인</Button>
@@ -161,36 +230,5 @@
 		<p class="text-xs text-muted-foreground">
 			파일을 다루려고 Garage에 <code>dibibox-files</code> 키를 만들어 씁니다. 저장소 연결을 끊으면 삭제합니다.
 		</p>
-		<h2 class="mt-3 flex items-center gap-2 text-base font-bold"><Stethoscope class="size-4" />연결 점검</h2>
-		<div class="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
-			<form
-				method="POST"
-				action="?/check"
-				{@attach enhance(() => {
-					busy = true;
-					return async ({ update }) => {
-						await update();
-						busy = false;
-					};
-				})}
-				class="flex flex-wrap items-center gap-3"
-			>
-				<Button type="submit" disabled={busy}><Stethoscope />{busy ? '점검 중' : '점검하기'}</Button>
-				<span class="min-w-0 flex-1 basis-64 text-xs text-muted-foreground">
-					잠깐 쓰는 키를 만들어 작은 파일을 올리고 받고 지운 뒤 키를 삭제합니다. dibiBox 서버에서 S3 주소로 접속합니다.
-				</span>
-			</form>
-			{#if form?.steps}
-				<ul class="flex flex-col gap-1">
-					{#each form.steps as step (step.name)}
-						<li class="flex flex-wrap items-center gap-2">
-							{#if step.ok}<CircleCheck class="size-4 text-brand-orange" />{:else}<CircleX class="size-4 text-destructive" />{/if}
-							<span>{step.name} {step.ok ? '성공' : '실패'}</span>
-							{#if step.detail}<span class="text-xs break-all text-destructive">{step.detail}</span>{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</div>
 	{/if}
 </section>
