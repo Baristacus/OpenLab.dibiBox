@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MIGRATIONS, systemDb } from '../db/system.ts';
 import * as storage from '../storage/index.ts';
+import { listFiles, openFile, removeFile, uploadFile } from '../storage/files.ts';
+import * as local from '../storage/local.ts';
 import { quotaInput } from '../storage/quota.ts';
 import { chunkSignature, verify, type Signature } from './auth.ts';
 import { refuseBody } from '../limit.ts';
@@ -256,4 +258,35 @@ test('widening bucket names keeps existing buckets, keys and files', () => {
 	db.run("DELETE FROM local_buckets WHERE id = 'k'");
 	expect(db.query('SELECT * FROM local_keys').all()).toEqual([]);
 	expect(db.query('SELECT * FROM local_objects').all()).toEqual([]);
+});
+
+test('one file is limited to the upload size, and files can be handled from the admin screen', async () => {
+	process.env.DIBIBOX_MAX_UPLOAD_MB = '1';
+	try {
+		const id = await storage.createBucket('1', 'limited');
+		const big = new File([new Uint8Array(1024 ** 2 + 1)], 'big.bin');
+		await expect(uploadFile('1', id, '', big)).rejects.toMatchObject({ code: 'EntityTooLarge' });
+		// 조각 하나하나는 작아도 합치면 넘는 경우
+		const bucket = local.findByName('1', 'limited')!;
+		const uploadId = await local.createUpload(id, 'joined.bin', '{}');
+		const part = async (number: number) => {
+			const written = await local.writeFile(bucket, (async function* () { yield new Uint8Array(600 * 1024); })(), { uploadId, part: number });
+			await local.putPart(bucket, uploadId, { number, file: written.file, size: written.size, etag: written.md5.toString('hex') });
+		};
+		await part(1);
+		await expect(part(2)).rejects.toMatchObject({ code: 'EntityTooLarge' });
+		await part(1);
+
+		// 풀어 쓴 한글은 합치고, 화면에서 쓰는 저장 이름에는 ..이 들어가지 않는다.
+		const key = await uploadFile('1', id, ' 사진//2026/'.trim(), new File(['<b>x</b>'], '표지.html'.normalize('NFD'), { type: 'text/html' }));
+		expect(key).toBe('사진/2026/표지.html');
+		await expect(uploadFile('1', id, '../x', new File(['x'], 'a.txt'))).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+		expect(listFiles('1', id).files.map((f) => f.key)).toEqual([key]);
+		expect(await Bun.file(openFile('1', id, key).path).text()).toBe('<b>x</b>');
+		expect(() => listFiles('2', id)).toThrow();
+		await removeFile('1', id, key);
+		expect(listFiles('1', id).files).toEqual([]);
+	} finally {
+		delete process.env.DIBIBOX_MAX_UPLOAD_MB;
+	}
 });

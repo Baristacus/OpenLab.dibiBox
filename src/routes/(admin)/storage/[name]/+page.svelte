@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, Copy, Gauge, Globe, HardDrive, KeyRound, Plus, Trash2 } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import FilesPanel from './files-panel.svelte';
 	import { copyText } from '#lib/clipboard.js';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
@@ -112,6 +113,8 @@
 		</section>
 	{/if}
 
+	<FilesPanel {bucket} stored={data.stored} publicBase={data.publicBase} maxUpload={data.maxUpload} {form} />
+
 	<section class="flex shrink-0 flex-col gap-3">
 		<div class="flex items-center justify-between gap-2">
 			<h2 class="flex items-center gap-2 text-base font-bold">
@@ -208,7 +211,7 @@
 				<span class={[tile, 'bg-destructive/10 text-destructive']}><Trash2 class="size-5" /></span>
 				<h2 class="text-base font-bold">삭제</h2>
 			</div>
-			<p class="text-muted-foreground">비어 있는 버킷만 지울 수 있습니다. 파일은 앱이나 S3 도구로 먼저 지우세요.</p>
+			<p class="text-muted-foreground">비어 있는 버킷만 지울 수 있습니다. 파일은 위의 파일 목록이나 S3 도구로 먼저 지우세요.</p>
 			<AlertDialog.Root onOpenChange={() => (confirmName = '')}>
 				<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', class: 'mt-auto self-start' })}>
 					<Trash2 />버킷 삭제

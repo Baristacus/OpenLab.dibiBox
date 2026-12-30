@@ -7,12 +7,14 @@ import type { DbRecord } from '../db/databases.ts';
 import type { Permission } from '../keys/index.ts';
 import { guide, instructions } from './guide.ts';
 
-async function reply(run: () => unknown) {
+/** writeHint: 읽기 도구에 쓰기 문장이 왔을 때의 안내. 공통 문구의 HTTP 주소는 MCP에서 쓸 수 없다. */
+async function reply(run: () => unknown, writeHint?: string) {
 	try {
 		return { content: [{ type: 'text' as const, text: JSON.stringify(await run()) }] };
 	} catch (error) {
 		const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
-		const message = error instanceof AppError ? error.message : '서버에서 오류가 났습니다.';
+		let message = error instanceof AppError ? error.message : '서버에서 오류가 났습니다.';
+		if (code === 'WRITE_NOT_ALLOWED' && writeHint) message = `여기서는 읽기 문장만 실행합니다. ${writeHint}`;
 		return { content: [{ type: 'text' as const, text: JSON.stringify({ error: { code, message } }) }], isError: true };
 	}
 }
@@ -60,7 +62,11 @@ function createServer(record: DbRecord, permission: Permission) {
 	server.registerTool(
 		'query',
 		{ description: '읽기 전용 SQL 실행', inputSchema: statementInput, annotations: { readOnlyHint: true } },
-		(input) => reply(() => query(record, parseStatement(input)))
+		(input) =>
+			reply(
+				() => query(record, parseStatement(input)),
+				permission === 'rw' ? '쓰기는 execute 도구를 쓰세요.' : '읽기 전용 키로 연결해서 쓸 수 없습니다.'
+			)
 	);
 	if (permission === 'rw') {
 		server.registerTool(

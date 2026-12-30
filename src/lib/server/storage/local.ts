@@ -155,6 +155,10 @@ export async function deleteBucket(accountId: string, id: string, confirm: strin
 export const getObject = (bucketId: string, key: string) =>
 	systemDb().query('SELECT * FROM local_objects WHERE bucket_id = $bucketId AND key = $key').get({ bucketId, key }) as LocalObject | null;
 
+/** 파일 하나를 올릴 수 있는 크기. 나눠 올려도 합친 크기에 적용한다. */
+export const maxUpload = () => (Number(process.env.DIBIBOX_MAX_UPLOAD_MB) || 50) * 1024 * 1024;
+const tooLarge = () => new AppError(400, 'EntityTooLarge', `파일 하나는 ${maxUpload() / 1024 / 1024}MB까지 올릴 수 있습니다.`);
+
 const quotaExceeded = () => new AppError(403, 'QuotaExceeded', '버킷의 용량 제한을 넘습니다.');
 
 /** 이번에 더 쓸 수 있는 크기. 올리는 중인 조각도 디스크를 차지하므로 함께 센다. */
@@ -181,10 +185,16 @@ export async function writeFile(bucket: LocalBucket, body: AsyncIterable<Uint8Ar
 	const handle = await open(filePath(bucket.id, file), 'wx', 0o600);
 	const md5 = createHash('md5');
 	const limit = room(bucket, replacing);
+	// 조각을 올릴 때는 같은 업로드의 다른 조각까지 더해서 본다.
+	const { others } = systemDb()
+		.query('SELECT coalesce(sum(size), 0) AS others FROM local_parts WHERE upload_id = $uploadId AND number != $part')
+		.get({ uploadId: replacing.part ? (replacing.uploadId ?? '') : '', part: replacing.part ?? 0 }) as { others: number };
+	const max = maxUpload() - others;
 	let size = 0;
 	try {
 		for await (const chunk of body) {
 			size += chunk.byteLength;
+			if (size > max) throw tooLarge();
 			if (size > limit) throw quotaExceeded();
 			md5.update(chunk);
 			for (let written = 0; written < chunk.byteLength; ) written += (await handle.write(chunk, written)).bytesWritten;
@@ -307,6 +317,10 @@ export async function putPart(bucket: LocalBucket, uploadId: string, part: Part)
 	try {
 		// 동시에 올린 조각들이 함께 제한을 넘지 않게 다시 본다.
 		if (part.size > room(bucket, { uploadId, part: part.number })) throw quotaExceeded();
+		const { others } = db
+			.query('SELECT coalesce(sum(size), 0) AS others FROM local_parts WHERE upload_id = $uploadId AND number != $number')
+			.get({ uploadId, number: part.number }) as { others: number };
+		if (others + part.size > maxUpload()) throw tooLarge();
 		db.query('INSERT OR REPLACE INTO local_parts (upload_id, number, file, size, etag) VALUES ($uploadId, $number, $file, $size, $etag)').run({
 			uploadId,
 			...part

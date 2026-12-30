@@ -1,6 +1,8 @@
 import { error, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
+import { checkGarage, listFiles, removeFile, uploadFile } from '#lib/server/storage/files.ts';
+import { maxUpload } from '#lib/server/storage/local.ts';
 import { quotaInput } from '#lib/server/storage/quota.ts';
 import { createKey, deleteBucket, getBucket, getConnection, removeKey, resolveBucket, setPublic, setQuotas } from '#lib/server/storage/index.ts';
 
@@ -10,7 +12,13 @@ export const load = async ({ locals, params, url }) => {
 		const bucket = await getBucket(locals.account!.id, await resolveBucket(locals.account!.id, params.name));
 		const connection =
 			bucket.storage === 'local' ? { s3_endpoint: url.origin, region: 'us-east-1' } : getConnection(locals.account!.id)!;
-		return { connection, bucket, publicBase: `${url.origin}/${locals.account!.name}/${bucket.name}/` };
+		return {
+			connection,
+			bucket,
+			publicBase: `${url.origin}/${locals.account!.name}/${bucket.name}/`,
+			stored: bucket.storage === 'local' ? listFiles(locals.account!.id, bucket.id) : null,
+			maxUpload: maxUpload()
+		};
 	} catch (cause) {
 		if (cause instanceof AppError) error(cause.status, cause.message);
 		throw cause;
@@ -47,6 +55,24 @@ export const actions = {
 			return { visibility: open };
 		});
 	},
+	upload: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const file = form.get('file');
+		return attempt(async () => {
+			if (!(file instanceof File) || !file.name) throw new AppError(400, 'INVALID_REQUEST', '올릴 파일을 고르세요.');
+			const account = locals.account!.id;
+			return { uploaded: await uploadFile(account, await idOf(account, params), String(form.get('folder') ?? ''), file) };
+		});
+	},
+	remove: async ({ request, locals, params }) => {
+		const key = String((await request.formData()).get('key') ?? '');
+		return attempt(async () => {
+			await removeFile(locals.account!.id, await idOf(locals.account!.id, params), key);
+			return { removed: key };
+		});
+	},
+	check: async ({ locals, params }) =>
+		attempt(async () => ({ steps: await checkGarage(locals.account!.id, await idOf(locals.account!.id, params)) })),
 	delete: async ({ request, locals, params }) => {
 		const confirm = String((await request.formData()).get('confirm') ?? '');
 		const result = await attempt(async () => {

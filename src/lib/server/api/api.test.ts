@@ -161,6 +161,14 @@ describe('MCP', () => {
 		expect(denied.body.result?.isError ?? !!denied.body.error).toBe(true);
 	});
 
+	test('a write sent to query points at the MCP tool, not the HTTP address', async () => {
+		const message = async (key: string) =>
+			(await rpc(key, 'tools/call', { name: 'query', arguments: { sql: 'DELETE FROM t' } })).body.result.content[0].text;
+		expect(await message(rw)).toContain('execute 도구');
+		expect(await message(ro)).toContain('읽기 전용 키');
+		expect(await message(rw)).not.toContain('/exec');
+	});
+
 	test('delivers the usage guide with the connection', async () => {
 		const start = await rpc(ro, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
 		const { instructions } = start.body.result;
