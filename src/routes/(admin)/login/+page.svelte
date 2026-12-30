@@ -46,7 +46,18 @@
 		<form method="POST" {@attach enhance(withLoading())} class="grid gap-4">
 			<div class="grid gap-2">
 				<Label for="name">계정 이름</Label>
-				<Input id="name" name="name" autocomplete="username" autocapitalize="none" required />
+				<Input
+					id="name"
+					name="name"
+					autocomplete="username"
+					autocapitalize="none"
+					placeholder={data.setup ? 'hong-gil-dong' : undefined}
+					aria-describedby={data.setup ? 'name-rule' : undefined}
+					required
+				/>
+				{#if data.setup}
+					<p id="name-rule" class="text-xs text-muted-foreground">영문 소문자, 숫자, 하이픈(-)으로 39자까지 씁니다. 만든 뒤에는 바꿀 수 없습니다.</p>
+				{/if}
 			</div>
 			<div class="grid gap-2">
 				<Label for="password">비밀번호</Label>
