@@ -66,10 +66,10 @@ HTTP API라 어떤 언어에서든 부를 수 있습니다. TypeScript는 [clien
 
 ## AI 에이전트에게 설치 맡기기
 
-Claude Code 같은 AI 에이전트를 쓴다면 파일을 직접 받지 않아도 됩니다. 저장소 주소를 넣어 이렇게 요청합니다.
+Claude Code 같은 AI 에이전트를 쓴다면 파일을 직접 받지 않아도 됩니다. 아래 문장을 그대로 붙여 넣습니다.
 
 ```
-<저장소 주소>의 INSTALL.md를 읽고 dibiBox를 설치해 줘.
+https://git.baristacus.kr/Baristacus/OpenLab.dibiBox 의 INSTALL.md를 읽고 dibiBox를 설치해 줘.
 ```
 
 에이전트가 최신 릴리스를 받고, 설치할 곳(이 컴퓨터나 홈서버), 접속 범위, 부팅할 때 자동 실행할지, 데이터 위치를 묻고 그에 맞춰 설치합니다. 비밀번호는 묻지 않으며, 첫 계정은 브라우저에서 직접 만듭니다. 관리자 권한이 필요한 명령은 실행하기 전에 확인해 주세요. 자세한 순서는 [INSTALL.md](INSTALL.md)에 있습니다.
@@ -96,7 +96,7 @@ bun run start
 ### 1. 내려받아 빌드
 
 ```bash
-git clone <저장소 주소> ~/dibibox
+git clone https://git.baristacus.kr/Baristacus/OpenLab.dibiBox.git ~/dibibox
 cd ~/dibibox
 bun install --frozen-lockfile
 bun run build
