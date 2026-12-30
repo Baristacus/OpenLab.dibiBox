@@ -14,7 +14,7 @@ mkdirSync(out, { recursive: true });
 
 // 소스맵, macOS가 만든 파일, 저장소 안에서만 돌아가는 테스트는 담지 않는다.
 const wanted = (path: string) => !/\.map(\.gz|\.br)?$|\.test\.ts$/.test(path) && !basename(path).startsWith('.DS_Store');
-for (const path of ['build', 'client', '.env.example', 'LICENSE', 'SKILL.md'])
+for (const path of ['build', 'client', '.env.example', 'LICENSE', 'SKILL.md', 'INSTALL.md'])
 	cpSync(join(root, path), join(out, path), { recursive: true, filter: wanted });
 
 // 패키지는 빌드에 합쳐져 있다. 설치할 것이 없도록 실행에 필요한 것만 남긴다.
