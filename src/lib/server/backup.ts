@@ -19,6 +19,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { AppError } from './errors.ts';
+import { removeBenchDatabases } from './db/databases.ts';
 import { runner } from './db/runner.ts';
 import { closeSystemDb, dataDir, MIGRATIONS, systemDb } from './db/system.ts';
 
@@ -37,15 +38,20 @@ const state = ((globalThis as { dibiboxBackup?: { working: boolean; restoring: b
 	restoring: false
 });
 
+const busy = () => new AppError(409, 'BACKUP_BUSY', '백업, 복구, 성능 측정 가운데 하나가 진행 중입니다. 잠시 뒤에 다시 시도하세요.');
+export const assertIdle = () => {
+	if (state.working) throw busy();
+};
+
 /** 복구하는 동안에는 다른 요청을 받지 않는다. */
 export const isRestoring = () => state.restoring;
 
 const folder = () => join(dataDir(), 'backups');
 const invalid = (why: string) => new AppError(400, 'INVALID_BACKUP', `dibiBox 백업 파일이 아니거나 손상되었습니다. (${why})`);
 
-/** 백업과 복구는 한 번에 하나만 한다. */
-async function alone<T>(run: () => Promise<T>) {
-	if (state.working) throw new AppError(409, 'BACKUP_BUSY', '다른 백업이나 복구가 진행 중입니다. 잠시 뒤에 다시 시도하세요.');
+/** 백업, 복구, 성능 측정은 한 번에 하나만 한다. */
+export async function alone<T>(run: () => Promise<T>) {
+	if (state.working) throw busy();
 	state.working = true;
 	try {
 		return await run();
@@ -134,6 +140,8 @@ function copyDatabase(from: string, to: string) {
  * 파일 목록과 파일이 어긋나지 않는다. 파일은 복사하지 않고 링크만 걸어 빠르게 끝낸다.
  */
 function collect(stage: string) {
+	// 측정 중에는 백업하지 않으므로, 여기 남은 측정 데이터베이스는 서버가 꺼지며 남긴 것이다.
+	removeBenchDatabases();
 	mkdirSync(stage, { recursive: true, mode: 0o700 });
 	const system = join(stage, 'system.db');
 	systemDb().query('VACUUM INTO ?').run(system);

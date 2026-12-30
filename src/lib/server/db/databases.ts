@@ -23,8 +23,35 @@ export function filePath(record: Pick<DbRecord, 'file_path'>) {
 
 export function listDatabases(accountId: string) {
 	return systemDb()
-		.query('SELECT * FROM databases WHERE account_id = $accountId ORDER BY name')
-		.all({ accountId }) as DbRecord[];
+		.query('SELECT * FROM databases WHERE account_id = $accountId AND name != $bench ORDER BY name')
+		.all({ accountId, bench: BENCH_DATABASE }) as DbRecord[];
+}
+
+/** 성능 측정에 쓰는 임시 데이터베이스 이름. 밑줄은 사용자가 쓸 수 없어 겹치지 않고, 목록에도 보이지 않는다. */
+export const BENCH_DATABASE = '_bench';
+
+export function createBenchDatabase(account: { id: string; name: string }): DbRecord {
+	removeBenchDatabases();
+	const relative = `${account.name}/${BENCH_DATABASE}.db`;
+	const path = join(dataDir(), relative);
+	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+	const db = new Database(path, { create: true });
+	db.run('PRAGMA journal_mode = WAL');
+	db.close();
+	systemDb()
+		.query('INSERT INTO databases (id, account_id, name, file_path, size_bytes, created_at) VALUES ($id, $accountId, $name, $path, 0, $now)')
+		.run({ id: newId(), accountId: account.id, name: BENCH_DATABASE, path: relative, now: Date.now() });
+	return getDatabase(account.id, BENCH_DATABASE);
+}
+
+/** 측정 데이터베이스를 지운다. 측정 중에 서버가 꺼져 남은 것도 지운다. 측정이 돌지 않을 때만 부른다. */
+export function removeBenchDatabases() {
+	const rows = systemDb().query('SELECT * FROM databases WHERE name = $name').all({ name: BENCH_DATABASE }) as DbRecord[];
+	for (const record of rows) {
+		systemDb().query('DELETE FROM databases WHERE id = $id').run({ id: record.id });
+		rmSync(filePath(record), { force: true });
+		removeSidecars(filePath(record));
+	}
 }
 
 export function getDatabase(accountId: string, name: string): DbRecord {

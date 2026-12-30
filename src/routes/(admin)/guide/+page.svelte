@@ -156,6 +156,11 @@
 					<li>비밀번호를 바꿔도 API 키, S3 키, OAuth로 연결한 앱은 그대로입니다.</li>
 					<li>다른 기기에서 접속하려면 HTTPS를 앞에 두세요.</li>
 				</ul>
+				<h3 class={sub}>성능 측정</h3>
+				<ul class={list}>
+					<li><a href="/settings?tab=bench" class="underline underline-offset-4">설정의 성능 측정</a>에서 이 서버의 처리량을 재고, 동시에 몇 명까지 쓸 수 있는지 어림합니다.</li>
+					<li>30초 가까이 서버가 바빠지므로 사용이 적을 때 하세요.</li>
+				</ul>
 				<h3 class={sub}>앱처럼 설치하기</h3>
 				<ul class={list}>
 					<li>Chrome과 Edge는 주소창의 설치 단추, iPhone과 iPad는 Safari의 "공유 → 홈 화면에 추가", Mac의 Safari는 "파일 → Dock에 추가"를 씁니다.</li>

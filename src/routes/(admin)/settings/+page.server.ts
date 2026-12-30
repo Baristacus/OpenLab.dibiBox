@@ -3,13 +3,16 @@ import { attempt } from '#lib/server/auth/form.ts';
 import { changePassword, startSession, verifyLogin } from '#lib/server/auth/index.ts';
 import { listPasskeys, removePasskey, supportsPasskey } from '#lib/server/auth/passkeys.ts';
 import { allowDownload, createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from '#lib/server/backup.ts';
+import { benchHistory, benchStatus, startBenchmark } from '#lib/server/bench.ts';
 import { bodyLimit } from '#lib/server/limit.ts';
 
 export const load = ({ locals, url }) => ({
 	supported: supportsPasskey(url),
 	passkeys: listPasskeys(locals.account!.id),
 	backups: listBackups(),
-	maxUpload: bodyLimit()
+	maxUpload: bodyLimit(),
+	bench: benchStatus(),
+	benchHistory: benchHistory()
 });
 
 /** 백업 탭의 오류는 보안 탭에 보이지 않게 따로 담는다. */
@@ -38,6 +41,14 @@ export const actions = {
 			return { removed: true };
 		});
 		return 'data' in result ? fail(result.status, { removeMessage: result.data.message }) : result;
+	},
+	bench: async ({ locals }) => {
+		// 30초 가까이 걸려 요청이 끊길 수 있으므로, 시작만 하고 화면이 진행 상황을 다시 읽는다.
+		const result = await attempt(() => {
+			void startBenchmark(locals.account!);
+			return { started: true };
+		});
+		return 'data' in result ? fail(result.status, { benchMessage: result.data.message }) : result;
 	},
 	create: () => backup(async () => ({ created: await createBackup() })),
 	upload: async ({ request }) => {
