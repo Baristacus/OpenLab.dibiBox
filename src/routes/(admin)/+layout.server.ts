@@ -1,5 +1,5 @@
 import { listDatabases } from '#lib/server/db/databases.ts';
-import { bucketNames } from '#lib/server/storage/index.ts';
+import { bucketNames, getConnection } from '#lib/server/storage/index.ts';
 
 export const load = async ({ locals }) => ({
 	account: locals.account,
@@ -9,5 +9,6 @@ export const load = async ({ locals }) => ({
 				.sort((a, b) => a.created_at - b.created_at || a.id.localeCompare(b.id))
 				.map((database) => database.name)
 		: [],
-	buckets: locals.account ? await bucketNames(locals.account.id) : []
+	buckets: locals.account ? await bucketNames(locals.account.id) : [],
+	garage: locals.account ? !!getConnection(locals.account.id) : false
 });

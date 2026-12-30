@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { sections, settingsLink } from '#lib/nav.js';
+	import { guideLink, sections, settingsLink } from '#lib/nav.js';
 
 	let {
 		title,
@@ -19,7 +19,7 @@
 	} = $props();
 
 	// 사이드바 메뉴와 같은 아이콘을 쓴다.
-	const Icon = $derived([...sections, settingsLink].find((link) => page.url.pathname.startsWith(link.href))?.icon);
+	const Icon = $derived([...sections, guideLink, settingsLink].find((link) => page.url.pathname.startsWith(link.href))?.icon);
 </script>
 
 <svelte:head>

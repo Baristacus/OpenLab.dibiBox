@@ -3,17 +3,24 @@
 	import { navigating, page } from '$app/state';
 	import NavigationProgress from '#lib/components/common/navigation-progress.svelte';
 	import Logo from '#lib/components/logo.svelte';
+	import NewBucketDialog from '#lib/components/new-bucket-dialog.svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { sections, settingsLink } from '#lib/nav.js';
+	import { guideLink, sections, settingsLink } from '#lib/nav.js';
 
 	let { data, children } = $props();
 	let creating = $state(false);
+	let creatingBucket = $state(false);
+	// + 버튼이 붙는 메뉴
+	const create = {
+		'/databases': { label: '새 데이터베이스 만들기', open: () => (creating = true) },
+		'/storage': { label: '새 버킷 만들기', open: () => (creatingBucket = true) }
+	} as const;
 	// 메뉴 아이콘은 로고처럼 둥근 사각형 바탕에 올린다.
 	const tile = 'flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-white ring-1 ring-white/10';
 </script>
 
-{#snippet item(link: (typeof sections)[number] | typeof settingsLink)}
+{#snippet item(link: (typeof sections)[number] | typeof guideLink | typeof settingsLink)}
 	{const active = $derived(page.url.pathname === link.href)}
 	{const sidebar = Sidebar.useSidebar()}
 	<Sidebar.MenuItem>
@@ -30,14 +37,15 @@
 				</a>
 			{/snippet}
 		</Sidebar.MenuButton>
-		{#if link.href === '/databases'}
+		{#if link.href === '/databases' || link.href === '/storage'}
+			{const action = $derived(create[link.href])}
 			<Sidebar.MenuAction
 				class="top-2! right-2 size-6 rounded-md bg-brand-orange text-brand-navy hover:bg-brand-orange/80 hover:text-brand-navy"
-				aria-label="새 데이터베이스 만들기"
-				title="새 데이터베이스 만들기"
+				aria-label={action.label}
+				title={action.label}
 				onclick={() => {
 					sidebar.setOpenMobile(false);
-					creating = true;
+					action.open();
 				}}
 			>
 				<Plus />
@@ -96,6 +104,7 @@
 			</Sidebar.Content>
 			<Sidebar.Footer class="mt-3">
 				<Sidebar.Menu class="gap-2">
+					{@render item(guideLink)}
 					{@render item(settingsLink)}
 					<Sidebar.MenuItem>
 						<form method="POST" action="/logout">
@@ -119,6 +128,7 @@
 		</Sidebar.Inset>
 	</Sidebar.Provider>
 	<NewDatabaseDialog bind:open={creating} />
+	<NewBucketDialog bind:open={creatingBucket} garage={data.garage} />
 {:else}
 	{@render children()}
 {/if}

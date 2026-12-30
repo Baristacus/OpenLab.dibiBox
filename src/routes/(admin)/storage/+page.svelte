@@ -3,20 +3,18 @@
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
+	import NewBucketDialog from '#lib/components/new-bucket-dialog.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { formatSize } from '#lib/format.js';
 
 	let { data, form } = $props();
 	let creating = $state(false);
 	const message = $derived(form && 'message' in form ? String(form.message) : '');
-	const connecting = $derived(!!message && !creating);
 	const card = 'rounded-2xl border bg-card p-5 shadow-xs';
 	const tile = 'flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10';
 </script>
@@ -84,7 +82,7 @@
 			</form>
 		</section>
 	{:else}
-		<details class={['mt-auto shrink-0', card]} open={connecting}>
+		<details class={['mt-auto shrink-0', card]} open={!!message}>
 			<summary class="flex cursor-pointer items-center gap-3">
 				<span class={tile}><HardDrive class="size-5" /></span>
 				<span class="flex flex-col">
@@ -133,35 +131,4 @@
 	{/if}
 </PageBody>
 
-<Dialog.Root bind:open={creating}>
-	<Dialog.Content>
-		<Dialog.Header>
-			<Dialog.Title>새 버킷</Dialog.Title>
-			<Dialog.Description>영문 소문자, 숫자, 하이픈(-), 점(.)으로 3~63자입니다.</Dialog.Description>
-		</Dialog.Header>
-		<form method="POST" action="?/create" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="grid gap-4">
-			{#if data.connection && !data.problem}
-				<div class="grid gap-2">
-					<Label for="bucket-target">저장 위치</Label>
-					<NativeSelect id="bucket-target" name="target">
-						<NativeSelectOption value="local">dibiBox (이 서버)</NativeSelectOption>
-						<NativeSelectOption value="garage">Garage</NativeSelectOption>
-					</NativeSelect>
-				</div>
-			{/if}
-			<div class="grid gap-2">
-				<Label for="bucket-name">이름</Label>
-				<Input id="bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />
-			</div>
-			<div class="grid gap-2">
-				<Label for="bucket-max-size">용량 제한(GB)</Label>
-				<Input id="bucket-max-size" name="maxSize" type="number" min="0" step="any" value="1" placeholder="제한 없음" />
-				<p class="text-xs text-muted-foreground">0이나 빈 값이면 제한이 없습니다. 나중에 바꿀 수 있습니다.</p>
-			</div>
-			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
-			<Dialog.Footer>
-				<Button type="submit">만들기</Button>
-			</Dialog.Footer>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
+<NewBucketDialog bind:open={creating} garage={!!data.connection && !data.problem} />

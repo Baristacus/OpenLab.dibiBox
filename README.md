@@ -16,6 +16,8 @@ bun run start
 
 개발할 때는 `bun run dev`, 검사는 `bun run check`, 테스트는 `bun run test`입니다.
 
+로그인한 뒤 사이드바의 **사용 설명서**에서 화면 사용법과 연결 예시를 볼 수 있습니다.
+
 ## 설정 (환경 변수)
 
 [.env.example](.env.example)을 `.env`로 복사해 쓰거나, 셸이나 서비스 설정에서 지정합니다. `.env`는 개발 서버(`bun run dev`)에도 적용됩니다.
