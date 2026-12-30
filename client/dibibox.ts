@@ -15,7 +15,8 @@ export interface QueryResult {
 
 export interface ExecResult {
 	changes: number;
-	lastInsertId: number;
+	/** 2^53을 넘는 값은 문자열로 온다. */
+	lastInsertId: number | string;
 	/** RETURNING처럼 행을 돌려주는 문장에만 옵니다. */
 	columns?: string[];
 	rows?: unknown[][];

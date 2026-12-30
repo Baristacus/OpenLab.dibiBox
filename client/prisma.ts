@@ -82,7 +82,7 @@ function queryable(client: Client) {
 		async queryRaw(query: SqlQuery): Promise<SqlResultSet> {
 			const { sql, params } = statement(query);
 			const write = async () => client.exec(sql, params);
-			let result: { columns?: string[]; rows?: unknown[][]; lastInsertId?: number };
+			let result: { columns?: string[]; rows?: unknown[][]; lastInsertId?: number | string };
 			try {
 				if (!/^\s*(SELECT|WITH|VALUES|PRAGMA)\b/i.test(sql)) result = await write();
 				else {

@@ -114,11 +114,18 @@ function newName(label = '') {
 	return name;
 }
 
-async function tar(args: string[]) {
+/*
+ * 백업에 담는 저장소 파일은 링크라서, 압축하는 동안 원본이 지워지면 GNU tar(Linux)는 링크 수가 바뀐 것을
+ * "file changed as we read it"으로 알리고 1로 끝난다. 저장소 파일의 내용은 고쳐 쓰지 않으므로 압축은 온전하다.
+ */
+export const onlyFileChanged = (code: number, problem: string) =>
+	code === 1 && problem.trim() !== '' && problem.trim().split('\n').every((line) => line.endsWith(': file changed as we read it'));
+
+async function tar(args: string[], creating = false) {
 	// macOS의 tar가 확장 속성을 별도 파일(._*)로 넣지 않게 한다.
-	const child = Bun.spawn(['tar', ...args], { env: { ...process.env, COPYFILE_DISABLE: '1' }, stdout: 'pipe', stderr: 'pipe' });
+	const child = Bun.spawn(['tar', ...args], { env: { ...process.env, COPYFILE_DISABLE: '1', LC_ALL: 'C' }, stdout: 'pipe', stderr: 'pipe' });
 	const [out, problem, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-	if (code !== 0) throw new Error(`tar ${code}: ${problem.slice(0, 500)}`);
+	if (code !== 0 && !(creating && onlyFileChanged(code, problem))) throw new Error(`tar ${code}: ${problem.slice(0, 500)}`);
 	return out.split('\n').filter(Boolean);
 }
 
@@ -174,7 +181,7 @@ async function write(label = '') {
 	const partial = `${stage}.tar.gz`;
 	try {
 		collect(stage);
-		await tar(['-czf', partial, '-C', stage, '.']);
+		await tar(['-czf', partial, '-C', stage, '.'], true);
 		chmodSync(partial, 0o600);
 		const name = newName(label);
 		renameSync(partial, join(folder(), name));

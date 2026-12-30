@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dataDir, newId, systemDb } from '../db/system.ts';
@@ -208,12 +209,22 @@ export async function writeFile(bucket: LocalBucket, body: AsyncIterable<Uint8Ar
 	return { file, size, md5: md5.digest() };
 }
 
+/*
+ * 올리는 동안 전체 복구로 데이터 폴더가 바뀌면, 쓴 파일은 옛 폴더에 남는다. 그대로 목록에 넣으면
+ * 열 수 없는 항목이 되므로, 목록에 넣기 직전(사이에 await 없이)에 파일이 있는지 본다.
+ */
+function assertWritten(bucketId: string, file: string) {
+	if (!existsSync(filePath(bucketId, file)))
+		throw new AppError(503, 'SlowDown', '서버의 데이터가 바뀌어 올린 파일을 저장하지 못했습니다. 다시 올려 주세요.');
+}
+
 /** 쓴 파일을 이름에 연결하고 이전 파일은 지운다. */
 export async function putObject(bucket: LocalBucket, key: string, stored: { file: string; size: number; etag: string; headers: string }) {
 	const db = systemDb();
 	let old: LocalObject | null = null;
 	try {
 		db.transaction(() => {
+			assertWritten(bucket.id, stored.file);
 			checkObjectCount(bucket, key);
 			// 동시에 올린 요청들이 함께 제한을 넘지 않게 다시 본다.
 			if (stored.size > room(bucket, { key })) throw quotaExceeded();
@@ -333,6 +344,7 @@ export async function putPart(bucket: LocalBucket, uploadId: string, part: Part)
 			.query('SELECT coalesce(sum(size), 0) AS others FROM local_parts WHERE upload_id = $uploadId AND number != $number')
 			.get({ uploadId, number: part.number }) as { others: number };
 		if (others + part.size > maxUpload()) throw tooLarge();
+			assertWritten(bucketId, part.file);
 		db.query('INSERT OR REPLACE INTO local_parts (upload_id, number, file, size, etag) VALUES ($uploadId, $number, $file, $size, $etag)').run({
 			uploadId,
 			...part

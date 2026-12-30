@@ -34,10 +34,19 @@ function open(path, mode) {
 		keeper.run('PRAGMA busy_timeout = 5000');
 		keeper.query('SELECT 1 FROM sqlite_schema LIMIT 1').get();
 	}
-	const db = new Database(path, { ...(mode === 'read' ? { readonly: true } : { readwrite: true }), strict: true });
+	const db = new Database(path, { ...(mode === 'read' ? { readonly: true } : { readwrite: true }), strict: true, safeIntegers: true });
 	db.run('PRAGMA busy_timeout = 5000');
 	if (mode === 'write') db.run('PRAGMA foreign_keys = ON');
 	return { db, close: () => (db.close(), keeper?.close()) };
+}
+
+// 정수는 BigInt로 읽어, JSON 숫자로 정확히 담을 수 없는 큰 값(2^53 초과)만 문자열로 돌려준다.
+function plain(value) {
+	if (typeof value === 'bigint') return value >= -9007199254740991n && value <= 9007199254740991n ? Number(value) : String(value);
+	if (Array.isArray(value)) return value.map(plain);
+	if (value && typeof value === 'object' && !(value instanceof Uint8Array))
+		return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plain(item)]));
+	return value;
 }
 
 const work = {
@@ -61,13 +70,13 @@ const work = {
 					const columns = statement.columnNames;
 					if (!columns.length) {
 						const { changes, lastInsertRowid } = statement.run(params);
-						return { changes, lastInsertId: Number(lastInsertRowid) };
+						return { changes, lastInsertId: lastInsertRowid };
 					}
 					// 행을 돌려주는 문장(RETURNING 등)은 run()으로 실행하면 행을 잃는다.
 					const before = db.query('SELECT total_changes() AS n').get().n;
 					const rows = statement.values(params);
 					const after = db.query('SELECT total_changes() AS n, changes() AS changes, last_insert_rowid() AS id').get();
-					return { changes: after.n === before ? 0 : after.changes, lastInsertId: Number(after.id), columns, rows };
+					return { changes: after.n === before ? 0 : after.changes, lastInsertId: after.id, columns, rows };
 				} finally {
 					statement.finalize();
 				}
@@ -98,7 +107,7 @@ process.on('message', (job) => {
 	let reply, handle;
 	try {
 		handle = open(job.path, job.kind === 'write' ? 'write' : 'read');
-		reply = { ok: true, value: work[job.kind](handle.db, job) };
+		reply = { ok: true, value: plain(work[job.kind](handle.db, job)) };
 	} catch (error) {
 		reply = { ok: false, code: error?.code, message: String(error?.message ?? error) };
 	} finally {

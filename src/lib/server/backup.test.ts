@@ -3,13 +3,14 @@ import { Database } from 'bun:sqlite';
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allowDownload, backupPath, createBackup, deleteBackup, isRestoring, listBackups, restoreBackup, takeDownload, uploadBackup } from './backup.ts';
+import { allowDownload, backupPath, createBackup, deleteBackup, isRestoring, listBackups, onlyFileChanged, restoreBackup, takeDownload, uploadBackup } from './backup.ts';
 import { createDatabase, listDatabases } from './db/databases.ts';
 import { exec, query } from './db/engine.ts';
 import { systemDb } from './db/system.ts';
 import { authenticate, issueKey, listKeys, revokeKey } from './keys/index.ts';
 import { openFile, removeFile, uploadFile } from './storage/files.ts';
 import * as storage from './storage/index.ts';
+import * as local from './storage/local.ts';
 import { seal, unseal } from './secrets.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-backup-'));
@@ -129,4 +130,24 @@ test('a download ticket works once, and only for its own backup', () => {
 	expect(takeDownload(name, ticket)).toBe(true);
 	expect(takeDownload(name, ticket)).toBe(false);
 	expect(() => allowDownload('../secret.key')).toThrow('백업 파일이 없습니다');
+});
+
+test('only the "file changed" warning of GNU tar is let through', () => {
+	const warning = 'tar: ./_files/a/b: file changed as we read it\n';
+	expect(onlyFileChanged(1, warning + warning)).toBe(true);
+	expect(onlyFileChanged(2, warning)).toBe(false);
+	expect(onlyFileChanged(1, warning + 'tar: ./system.db: Cannot open: Permission denied\n')).toBe(false);
+	expect(onlyFileChanged(1, '')).toBe(false);
+});
+
+test('a file written before the data was swapped is not listed', async () => {
+	const bucket = await storage.createBucket('1', 'swapped');
+	const own = local.findBucket('1', bucket)!;
+	const written = await local.writeFile(own, new Blob(['late']).stream() as unknown as AsyncIterable<Uint8Array>, { key: 'late.txt' });
+	// 복구가 폴더를 바꾸면 쓴 파일은 새 폴더에 없다.
+	rmSync(local.filePath(bucket, written.file));
+	await expect(
+		local.putObject(own, 'late.txt', { file: written.file, size: written.size, etag: 'x', headers: '{}' })
+	).rejects.toMatchObject({ status: 503 });
+	expect(local.getObject(bucket, 'late.txt')).toBeNull();
 });

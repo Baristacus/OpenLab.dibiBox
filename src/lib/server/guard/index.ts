@@ -12,7 +12,7 @@ interface Token {
 }
 
 const TOKEN =
-	/(\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*')|("(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\])|([$@:?][\w]*)|([A-Za-z_\u0080-\uFFFF][\w$\u0080-\uFFFF]*)|([\s\S])/g;
+	/(\s+|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:[^']|'')*')|("(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\])|([$@:#?][\w$\u0080-\uFFFF]*)|([A-Za-z_\u0080-\uFFFF][\w$\u0080-\uFFFF]*)|([\s\S])/g;
 
 function tokenize(sql: string): Token[] {
 	const tokens: Token[] = [];
@@ -21,7 +21,16 @@ function tokenize(sql: string): Token[] {
 		if (m[2] !== undefined) tokens.push({ kind: 'quoted', text: m[2].slice(1, -1) });
 		else if (m[3] !== undefined) tokens.push({ kind: 'quoted', text: m[3].slice(1, -1) });
 		else if (m[5] !== undefined) tokens.push({ kind: 'word', text: m[5].toUpperCase() });
-		else tokens.push({ kind: 'other', text: m[0] });
+		else {
+			// $name(...)과 $a::b 형태는 SQLite가 괄호 안까지 한 토큰으로 읽어 이 검사와 어긋난다.
+			// 한글 같은 글자도 이름이 되며, 문자열과 주석 안의 것은 여기까지 오지 않는다.
+			if (m[4] !== undefined && m[4][0] !== '?') {
+				const next = m.index + m[4].length;
+				if ((m[4].length > 1 && sql[next] === '(') || sql.startsWith('::', next))
+					throw blocked('파라미터는 $name, :name, @name 형태만 씁니다.');
+			}
+			tokens.push({ kind: 'other', text: m[0] });
+		}
 	}
 	return tokens;
 }
@@ -39,8 +48,6 @@ export const writeNotAllowed = () =>
 
 export function checkSql(sql: string, mode: Mode): void {
 	if (sql.includes('\0')) throw blocked('SQL에 NUL 문자를 넣을 수 없습니다.');
-	// $name(...)과 $a::b 형태는 SQLite가 괄호 안까지 한 토큰으로 읽어 이 검사와 어긋난다.
-	if (/[$@:]\w+(\(|::)/.test(sql)) throw blocked('파라미터는 $name, :name, @name 형태만 씁니다.');
 	let tokens = tokenize(sql);
 	while (tokens.at(-1)?.text === ';') tokens = tokens.slice(0, -1);
 	if (!tokens.length) throw blocked('실행할 SQL이 없습니다.');
