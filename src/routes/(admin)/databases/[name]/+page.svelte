@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Play, SquareTerminal, Table2, Trash2, Upload, Wrench } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Play, Plus, SquareTerminal, Table2, Trash2, Upload, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -14,9 +14,12 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { emptyColumn, type Change } from '#lib/table-sql.js';
 	import { formatAgo, formatSize, formatTime } from '#lib/format.js';
 
 	import KeysPanel from './keys-panel.svelte';
+	import StructurePanel from './structure-panel.svelte';
+	import TableDialog from './table-dialog.svelte';
 
 	let { data, form } = $props();
 	// 다른 데이터베이스로 옮기면 화면은 재사용되므로, 데이터베이스 이름이 바뀔 때 입력 상태를 처음으로 되돌린다.
@@ -39,6 +42,19 @@
 		void name;
 		return [] as UploadItem[];
 	});
+
+	/** 테이블 화면에서 데이터와 구조 가운데 무엇을 볼지 */
+	let part = $derived.by(() => {
+		void name;
+		return 'rows';
+	});
+	let change = $state<Change | null>(null);
+	const newTable = () =>
+		(change = {
+			kind: 'create',
+			table: '',
+			columns: [{ ...emptyColumn(), name: 'id', type: 'INTEGER', primaryKey: true }]
+		});
 
 	const endpoints = $derived(
 		[
@@ -139,13 +155,14 @@
 								<span class="truncate">{table.name}</span>
 							</a>
 						{/each}
+						<Button size="sm" variant="outline" class="shrink-0 lg:mt-1" onclick={newTable}><Plus />새 테이블</Button>
 					</nav>
 
 					<section class={['flex min-w-0 flex-col gap-3', card]}>
 						<div class="flex items-center justify-between gap-2">
 							<h2 class="truncate text-base font-bold">{data.selected}</h2>
-							{#if !data.view.message}
-								<div class="flex shrink-0 items-center gap-2">
+							{#if !data.view.message && part === 'rows'}
+								<div class="ml-auto flex shrink-0 items-center gap-2">
 									<Button
 										size="sm"
 										variant="outline"
@@ -166,20 +183,28 @@
 								</div>
 							{/if}
 						</div>
-						{#if data.view.message}
-							<p class="text-destructive">{data.view.message}</p>
-						{:else}
-							<ResultTable columns={data.view.columns} rows={data.view.rows} />
-						{/if}
-						<details>
-							<summary class="text-muted-foreground">만든 문장(SQL) 보기</summary>
-							<pre class="mt-2 overflow-auto rounded-lg bg-muted p-3 text-xs">{current?.sql}</pre>
-						</details>
+						<Tabs.Root bind:value={part} class="gap-3">
+							<Tabs.List>
+								<Tabs.Trigger value="rows">데이터</Tabs.Trigger>
+								<Tabs.Trigger value="columns">구조</Tabs.Trigger>
+							</Tabs.List>
+							<Tabs.Content value="rows" class="flex min-w-0 flex-col gap-3">
+								{#if data.view.message}
+									<p class="text-destructive">{data.view.message}</p>
+								{:else}
+									<ResultTable columns={data.view.columns} rows={data.view.rows} />
+								{/if}
+							</Tabs.Content>
+							<Tabs.Content value="columns" class="flex min-w-0 flex-col gap-3">
+								{#if current}<StructurePanel table={current} edit={(next) => (change = next)} />{/if}
+							</Tabs.Content>
+						</Tabs.Root>
 					</section>
 				</div>
 			{:else}
 				<div class={card}>
-					<EmptyState icon={Table2} message="테이블이 없습니다. SQL 실행 탭에서 만들 수 있습니다." />
+					<EmptyState icon={Table2} message="테이블이 없습니다." />
+					<Button size="lg" class="mt-3 h-10 w-full" onclick={newTable}><Plus />새 테이블</Button>
 				</div>
 			{/if}
 		</Tabs.Content>
@@ -290,3 +315,5 @@
 	</Tabs.Root>
 	{/key}
 </PageBody>
+
+<TableDialog bind:change />

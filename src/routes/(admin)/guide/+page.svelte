@@ -56,12 +56,17 @@
 				<p>dibiBox는 프로젝트마다 SQLite 데이터베이스를 하나씩 두고, 데이터베이스마다 키를 발급해 접속합니다.</p>
 				<ol class={steps}>
 					<li>왼쪽 메뉴 "데이터베이스" 옆의 <strong>+</strong>를 눌러 데이터베이스를 만듭니다. 이름은 영문 소문자, 숫자, 하이픈입니다.</li>
-					<li>데이터베이스의 <strong>SQL 실행</strong> 탭에서 테이블을 만듭니다.</li>
+					<li>데이터베이스의 <strong>테이블</strong> 탭에서 "새 테이블"을 누르거나, <strong>SQL 실행</strong> 탭에서 만듭니다.</li>
 					<li><strong>API 키</strong> 탭에서 "키 발급"을 누릅니다. 키는 <strong>발급한 직후 한 번만</strong> 보입니다.</li>
 					<li>키를 앱의 환경 변수에 넣고 요청을 보냅니다.</li>
 				</ol>
-				<h3 class={sub}>테이블 만들기</h3>
+				<h3 class={sub}>SQL로 테이블 만들기</h3>
 				{@render code('CREATE TABLE posts (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  created_at TEXT DEFAULT CURRENT_TIMESTAMP\n)', 'SQL')}
+				<h3 class={sub}>테이블 고치기</h3>
+				<p>
+					테이블의 <strong>구조</strong> 화면에서 열을 더하거나, 이름을 바꾸거나, 지웁니다. 실행하기 전에 SQL을 보여 주고, 지울 때는 이름을
+					따라 적어야 합니다. 열의 타입과 제약은 바꿀 수 없으며, 행은 SQL 실행 탭에서 고칩니다.
+				</p>
 				<h3 class={sub}>첫 요청</h3>
 				<p>터미널에서 <code>DIBIBOX_KEY</code>에 키를 넣고 실행합니다.</p>
 				{@render code(`curl ${api}/query \\\n  -H "Authorization: Bearer $DIBIBOX_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"sql": "SELECT * FROM posts LIMIT 10"}'`, '요청 명령')}

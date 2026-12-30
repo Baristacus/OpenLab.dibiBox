@@ -34,6 +34,7 @@
 		hint?: string;
 		folderNotice?: string;
 	} = $props();
+	const uid = $props.id();
 
 	let dragging = $state(false);
 	let notice = $state('');
@@ -109,6 +110,7 @@
 		<span class="font-bold">파일을 여기에 끌어다 놓거나 눌러서 고르세요</span>
 		<span class="text-xs text-muted-foreground">{hint ?? `여러 개를 고를 수 있습니다. 파일 하나에 ${formatSize(maxSize)}까지`}</span>
 		<input
+			id="{uid}-file"
 			type="file"
 			{multiple}
 			{accept}

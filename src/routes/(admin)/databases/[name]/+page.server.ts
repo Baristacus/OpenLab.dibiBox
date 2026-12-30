@@ -1,4 +1,4 @@
-import { error, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
 import { deleteDatabase, getDatabase, restoreDatabase } from '#lib/server/db/databases.ts';
@@ -6,6 +6,8 @@ import { exec, query, schema } from '#lib/server/db/engine.ts';
 import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib/server/keys/index.ts';
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
+
+import { changeSql, type Change } from '#lib/table-sql.js';
 
 const PAGE_SIZE = 50;
 
@@ -39,7 +41,7 @@ export const load = async ({ locals, params, url }) => {
 	}
 	return {
 		database: record,
-		tables: tables.map((t) => ({ name: t.name, type: t.type, sql: t.sql })),
+		tables: tables.map((t) => ({ name: t.name, type: t.type, sql: t.sql, columns: t.columns })),
 		selected: selected?.name ?? null,
 		page,
 		view,
@@ -92,6 +94,27 @@ export const actions = {
 		});
 		if ('status' in result) return result;
 		return { result };
+	},
+	// 테이블 관리: 화면이 보여 준 것과 같은 함수로 SQL을 만들어 실행한다.
+	table: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const raw = String((await request.formData()).get('change') ?? '');
+		let change: Change;
+		let sql: string;
+		try {
+			change = JSON.parse(raw);
+			sql = changeSql(change);
+		} catch (cause) {
+			return fail(400, { tableMessage: (cause as Error).message });
+		}
+		const result = await attempt(async () => {
+			await exec(record, { sql, params: {} });
+			return {};
+		});
+		if ('data' in result) return fail(result.status, { tableMessage: result.data.message });
+		// 바뀐 테이블을 고른 채로 다시 연다. 지웠으면 첫 테이블을 보여 준다.
+		const next = change.kind === 'dropTable' ? '' : change.kind === 'renameTable' ? change.to.trim() : change.table.trim();
+		redirect(303, `/databases/${params.name}${next ? `?table=${encodeURIComponent(next)}` : ''}`);
 	},
 	restore: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);
