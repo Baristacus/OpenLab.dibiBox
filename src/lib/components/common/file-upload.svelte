@@ -1,6 +1,8 @@
 <script lang="ts" module>
 	export interface UploadItem {
 		file: File;
+		/** 고를 때의 이름. 번호를 붙였으면 file.name과 다르다. */
+		original: string;
 		state: 'waiting' | 'uploading' | 'failed';
 		/** 올리지 못한 이유 */
 		message: string;
@@ -17,16 +19,35 @@
 
 	let dragging = $state(false);
 	let notice = $state('');
+	let renamed = $state<string[]>([]);
 
 	const total = $derived(items.reduce((sum, item) => sum + item.file.size, 0));
 
 	function add(files: File[]) {
 		const big = files.filter((file) => file.size > maxSize);
 		notice = big.length ? `${big.map((file) => `${file.name} (${formatSize(file.size)})`).join(', ')}은 ${formatSize(maxSize)}를 넘어 올릴 수 없습니다.` : '';
-		const added = files.filter((file) => file.size <= maxSize);
-		// 같은 이름을 다시 고르면 새로 고른 것으로 바꾼다.
-		const names = new Set(added.map((file) => file.name));
-		items = [...items.filter((item) => !names.has(item.file.name)), ...added.map((file) => ({ file, state: 'waiting' as const, message: '' }))];
+		const next = [...items];
+		renamed = [];
+		for (const file of files.filter((file) => file.size <= maxSize)) {
+			// 이름, 크기, 수정한 때가 모두 같으면 같은 파일을 다시 담은 것으로 본다.
+			if (next.some((i) => i.original === file.name && i.file.size === file.size && i.file.lastModified === file.lastModified)) continue;
+			const name = freeName(file.name, next);
+			if (name !== file.name) renamed.push(`${file.name} → ${name}`);
+			const kept = name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified });
+			next.push({ file: kept, original: file.name, state: 'waiting', message: '' });
+		}
+		items = next;
+	}
+
+	/** 목록에 같은 이름의 다른 파일이 있으면 '이름 (2).확장자'처럼 번호를 붙인다. */
+	function freeName(name: string, list: UploadItem[]) {
+		// 서버는 풀어 쓴 한글을 합쳐 저장하므로 합친 모양으로 견준다.
+		const taken = new Set(list.map((item) => item.file.name.normalize('NFC')));
+		const dot = name.lastIndexOf('.');
+		const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+		let next = name;
+		for (let n = 2; taken.has(next.normalize('NFC')); n++) next = `${stem} (${n})${extension}`;
+		return next;
 	}
 
 	function drop(event: DragEvent) {
@@ -78,6 +99,9 @@
 	</label>
 
 	{#if notice}<p class="text-destructive" role="alert">{notice}</p>{/if}
+	{#if renamed.length && items.length}
+		<p class="text-xs break-all" role="status">이름이 같은 파일이 있어 번호를 붙였습니다. {renamed.join(', ')}</p>
+	{/if}
 
 	{#if items.length}
 		<p class="text-xs text-muted-foreground">올릴 파일 {items.length}개 · {formatSize(total)}</p>

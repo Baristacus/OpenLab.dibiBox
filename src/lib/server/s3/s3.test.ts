@@ -309,3 +309,47 @@ test('the admin file list is paged by name', async () => {
 	const last = await listFiles('1', id, 9);
 	expect([last.files.map((f) => f.key), last.more, last.page]).toEqual([['50.txt'], false, 2]);
 });
+
+test('photos uploaded to a public bucket lose their location but keep everything else', async () => {
+	// IFD0에 카메라 이름과 GPS 목록이 있는 최소한의 JPEG
+	const tiff = Buffer.alloc(120);
+	tiff.write('II', 0);
+	tiff.writeUInt16LE(42, 2);
+	tiff.writeUInt32LE(8, 4);
+	const entry = (at: number, tag: number, type: number, count: number, value: number) => {
+		tiff.writeUInt16LE(tag, at);
+		tiff.writeUInt16LE(type, at + 2);
+		tiff.writeUInt32LE(count, at + 4);
+		tiff.writeUInt32LE(value, at + 8);
+	};
+	tiff.writeUInt16LE(2, 8);
+	entry(10, 0x0110, 2, 6, 90);
+	entry(22, 0x8825, 4, 1, 40);
+	tiff.writeUInt16LE(1, 40);
+	entry(42, 0x0002, 5, 3, 60);
+	tiff.fill(7, 60, 84);
+	tiff.write('CAMERA', 90);
+	const exif = Buffer.concat([Buffer.from('Exif\0\0'), tiff]);
+	const xmp = Buffer.from('<x exif:GPSLatitude="37,30N" dc:title="keep"><exif:GPSLongitude>127,0E</exif:GPSLongitude></x>');
+	const app1 = (body: Buffer) => Buffer.concat([Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255]), body]);
+	const photo = Buffer.concat([Buffer.from([0xff, 0xd8]), app1(exif), app1(xmp), Buffer.from([0xff, 0xd9])]);
+
+	const id = await storage.createBucket('1', 'photo-album');
+	const stored = async (name: string) => {
+		await uploadFile('1', id, '', new File([photo], name, { type: 'image/jpeg' }));
+		return Buffer.from(await new Response((await openFile('1', id, name)).body).arrayBuffer());
+	};
+	// 비공개 버킷에는 원본 그대로 둔다.
+	expect((await stored('private.jpg')).equals(photo)).toBe(true);
+	storage.setPublic('1', id, true);
+	const clean = await stored('public.jpg');
+	expect(clean.length).toBe(photo.length);
+	const start = photo.indexOf('II');
+	expect([...clean.subarray(start + 40, start + 84)].every((byte) => byte === 0)).toBe(true);
+	expect(clean.toString('latin1')).not.toMatch(/GPS|37,30N|127,0E/);
+	expect(clean.toString('latin1')).toContain('CAMERA');
+	expect(clean.toString('latin1')).toContain('dc:title="keep"');
+	// 망가진 EXIF는 그냥 지나간다.
+	const broken = Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 42, 0, 0xff, 0xff, 0xff, 0xff]);
+	await uploadFile('1', id, '', new File([broken], 'broken.jpg'));
+});

@@ -128,6 +128,12 @@
 		<div class="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs">
 			<FileUpload bind:items maxSize={maxUpload} {busy} />
 
+			{#if bucket.public}
+				<p class="text-xs text-muted-foreground">
+					공개 버킷입니다. 여기서 올리는 JPEG 사진은 촬영 위치를 지우고 저장합니다. HEIC, PNG, 동영상 등과 S3 앱으로 올리는 파일은 지우지 않습니다.
+				</p>
+			{/if}
+
 			<div class="grid gap-2">
 				<Label for="upload-folder">저장할 폴더 <span class="font-normal text-muted-foreground">(선택)</span></Label>
 				<Input id="upload-folder" bind:value={folder} disabled={busy} placeholder="예: posts/2026" autocomplete="off" autocapitalize="none" class="max-w-md" />
