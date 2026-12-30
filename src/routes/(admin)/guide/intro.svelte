@@ -53,6 +53,7 @@
 
 <section id="intro" class={className}>
 	<h2 class={title}>소개</h2>
+	<Logo class="flex-col self-center py-2 text-2xl" markClass="size-20" />
 	<p class="text-base">
 		<strong>데이터베이스 하나에 상자 하나.</strong> dibiBox는 개인 프로젝트에 필요한 데이터베이스와 파일 저장소를 내 서버에서 가볍게
 		꺼내 쓰는 셀프호스팅 서버예요.
@@ -96,7 +97,6 @@
 	</ul>
 
 	<h3 class={sub}>이름과 로고 이야기</h3>
-	<Logo class="text-2xl" markClass="size-10" />
 	<p><strong>dibi</strong>는 DB를 소리 나는 대로, <strong>Box</strong>는 상자예요. 합치면 "데이터베이스 상자"가 돼요.</p>
 	<p>
 		로고는 둥근 사각형 네 칸이에요. 그중 주황 칸 하나가 살짝 기울어 있는데, 상자에 막 들어가는 중인 데이터베이스예요. 짙은 남색은
