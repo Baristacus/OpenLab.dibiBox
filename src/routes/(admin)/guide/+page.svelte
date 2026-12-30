@@ -7,6 +7,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatSize } from '#lib/format.js';
 
+	import Intro from './intro.svelte';
+
 	let { data } = $props();
 
 	// 예시는 지금 접속한 주소와 계정, 첫 데이터베이스 이름으로 채워 그대로 복사해 쓰게 한다.
@@ -16,6 +18,7 @@
 	const api = $derived(`${origin}/api/${account}/${database}`);
 
 	const sections = [
+		['intro', '소개'],
 		['start', '처음 시작하기'],
 		['app', '앱에서 연결하기'],
 		['ai', 'AI 도구 연결하기'],
@@ -51,6 +54,8 @@
 		</nav>
 
 		<div class="flex w-full min-w-0 flex-col gap-4 leading-relaxed">
+			<Intro class={card} {title} {sub} {list} />
+
 			<section id="start" class={card}>
 				<h2 class={title}>처음 시작하기</h2>
 				<p>dibiBox는 프로젝트마다 SQLite 데이터베이스를 하나씩 두고, 데이터베이스마다 키를 발급해 접속합니다.</p>
