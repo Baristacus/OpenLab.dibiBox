@@ -1,0 +1,98 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { backupPath, createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from './backup.ts';
+import { createDatabase, listDatabases } from './db/databases.ts';
+import { exec, query } from './db/engine.ts';
+import { systemDb } from './db/system.ts';
+import { authenticate, issueKey, listKeys, revokeKey } from './keys/index.ts';
+import { openFile, removeFile, uploadFile } from './storage/files.ts';
+import * as storage from './storage/index.ts';
+import { seal, unseal } from './secrets.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'dibibox-backup-'));
+const previous = process.env.DIBIBOX_DATA_DIR;
+
+beforeAll(() => {
+	process.env.DIBIBOX_DATA_DIR = dir;
+	systemDb().run("INSERT INTO accounts VALUES ('1', 'tester', 'x', 0)");
+	systemDb().run("INSERT INTO sessions VALUES ('hash', '1', 9999999999999)");
+});
+afterAll(() => {
+	process.env.DIBIBOX_DATA_DIR = previous;
+	rmSync(dir, { recursive: true, force: true });
+});
+
+const count = async (name: string) => {
+	const record = listDatabases('1').find((d) => d.name === name)!;
+	return (await query(record, { sql: 'SELECT count(*) FROM t', params: {} })).rows[0][0];
+};
+const read = async (bucket: string, key: string) => new Response((await openFile('1', bucket, key)).body).text();
+
+test('everything comes back as it was, and the state before restoring is kept', async () => {
+	const main = createDatabase({ id: '1', name: 'tester' }, 'main');
+	await exec(main, { sql: 'CREATE TABLE t (id INTEGER PRIMARY KEY)', params: {} });
+	await exec(main, { sql: 'INSERT INTO t VALUES (1)', params: {} });
+	const key = issueKey(main.id, 'app', 'rw');
+	const bucket = await storage.createBucket('1', 'photos');
+	await uploadFile('1', bucket, 'posts', new File(['cover'], '표지.txt'));
+	const secret = seal('s3-secret');
+
+	const name = await createBackup();
+	expect(listBackups().map((b) => b.name)).toEqual([name]);
+
+	// 백업 뒤에 바꾼 것
+	await exec(main, { sql: 'INSERT INTO t VALUES (2)', params: {} });
+	await removeFile('1', bucket, 'posts/표지.txt');
+	await uploadFile('1', bucket, '', new File(['new'], 'later.txt'));
+	createDatabase({ id: '1', name: 'tester' }, 'later');
+	revokeKey(main.id, listKeys(main.id)[0].id);
+
+	const before = await restoreBackup(name);
+	expect(await count('main')).toBe(1);
+	expect(listDatabases('1').map((d) => d.name)).toEqual(['main']);
+	expect(await read(bucket, 'posts/표지.txt')).toBe('cover');
+	await expect(openFile('1', bucket, 'later.txt')).rejects.toMatchObject({ code: 'NoSuchKey' });
+	// 폐기한 키는 다시 살아난다. 로그인 세션은 돌아오지 않는다.
+	expect(authenticate(`Bearer ${key}`, 'tester', 'main').permission).toBe('rw');
+	expect(systemDb().query('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+	expect(unseal(secret)).toBe('s3-secret');
+	// 임시 폴더는 남지 않는다.
+	expect(readdirSync(dir).filter((n) => n.startsWith('.'))).toEqual([]);
+
+	// 직전 상태로 다시 돌아갈 수 있다.
+	await restoreBackup(before);
+	expect(await count('main')).toBe(2);
+	expect(listDatabases('1').map((d) => d.name).sort()).toEqual(['later', 'main']);
+	expect(await read(bucket, 'later.txt')).toBe('new');
+});
+
+test('uploads are checked, and a broken backup changes nothing', async () => {
+	const [{ name }] = listBackups();
+	const uploaded = await uploadBackup(new File([Bun.file(backupPath(name))], 'x.tar.gz'));
+	expect(uploaded).toContain('uploaded');
+
+	await expect(uploadBackup(new File(['not an archive'], 'x.tar.gz'))).rejects.toMatchObject({ code: 'INVALID_BACKUP' });
+	// 링크가 든 압축 파일은 받지 않는다.
+	const evil = mkdtempSync(join(tmpdir(), 'dibibox-evil-'));
+	writeFileSync(join(evil, 'manifest.json'), '{}');
+	Bun.spawnSync(['ln', '-s', '/etc/hosts', join(evil, 'system.db')]);
+	Bun.spawnSync(['tar', '-czf', join(evil, 'out.tar.gz'), '-C', evil, 'manifest.json', 'system.db']);
+	await expect(uploadBackup(new File([Bun.file(join(evil, 'out.tar.gz'))], 'x.tar.gz'))).rejects.toMatchObject({ code: 'INVALID_BACKUP' });
+
+	// 폴더에 직접 넣은 손상된 백업으로 복구하면 지금 데이터는 그대로다.
+	rmSync(join(evil, 'system.db'));
+	writeFileSync(join(evil, 'system.db'), 'garbage');
+	writeFileSync(join(evil, 'manifest.json'), JSON.stringify({ app: 'dibibox', format: 1 }));
+	Bun.spawnSync(['tar', '-czf', join(dir, 'backups', 'broken.tar.gz'), '-C', evil, 'manifest.json', 'system.db']);
+	const total = listBackups().length;
+	await expect(restoreBackup('broken.tar.gz')).rejects.toMatchObject({ code: 'INVALID_BACKUP' });
+	expect(await count('main')).toBe(2);
+	expect(listBackups()).toHaveLength(total);
+	rmSync(evil, { recursive: true, force: true });
+
+	expect(() => backupPath('../system.db')).toThrow('백업 파일이 없습니다.');
+	deleteBackup('broken.tar.gz');
+	expect(listBackups().map((b) => b.name)).not.toContain('broken.tar.gz');
+});

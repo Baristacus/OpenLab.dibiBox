@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { ExternalLink, LogOut, Plus } from '@lucide/svelte';
+	import { LogOut, Plus } from '@lucide/svelte';
 	import { navigating, page } from '$app/state';
 	import NavigationProgress from '#lib/components/common/navigation-progress.svelte';
 	import Logo from '#lib/components/logo.svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { docsLink, sections, securityLink } from '#lib/nav.js';
+	import { sections, settingsLink } from '#lib/nav.js';
 
 	let { data, children } = $props();
 	let creating = $state(false);
@@ -13,7 +13,7 @@
 	const tile = 'flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-white ring-1 ring-white/10';
 </script>
 
-{#snippet item(link: (typeof sections)[number] | typeof docsLink | typeof securityLink)}
+{#snippet item(link: (typeof sections)[number] | typeof settingsLink)}
 	{const active = $derived(page.url.pathname === link.href)}
 	{const sidebar = Sidebar.useSidebar()}
 	<Sidebar.MenuItem>
@@ -23,16 +23,10 @@
 					{...props}
 					href={link.href}
 					aria-current={active ? 'page' : undefined}
-					target={link.href === docsLink.href ? '_blank' : undefined}
-					rel={link.href === docsLink.href ? 'noopener' : undefined}
 					onclick={() => sidebar.setOpenMobile(false)}
 				>
 					<span class={tile}><link.icon /></span>
 					<span class={active ? 'font-semibold' : undefined}>{link.label}</span>
-					{#if link.href === docsLink.href}
-						<ExternalLink class="ml-auto text-muted-foreground" aria-hidden="true" />
-						<span class="sr-only">(새 탭에서 열림)</span>
-					{/if}
 				</a>
 			{/snippet}
 		</Sidebar.MenuButton>
@@ -102,8 +96,7 @@
 			</Sidebar.Content>
 			<Sidebar.Footer class="mt-3">
 				<Sidebar.Menu class="gap-2">
-					{@render item(securityLink)}
-					{@render item(docsLink)}
+					{@render item(settingsLink)}
 					<Sidebar.MenuItem>
 						<form method="POST" action="/logout">
 							<Sidebar.MenuButton class="h-10">

@@ -127,7 +127,7 @@
 		<p class="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-destructive" role="alert">{stored.problem} <span class="block text-xs">'설정과 삭제' 탭의 연결 점검으로 어디서 막히는지 확인할 수 있습니다.</span></p>
 	{:else}
 		<div class="flex flex-col gap-4 rounded-2xl border bg-card p-4 shadow-xs">
-			<FileUpload bind:items maxSize={maxUpload} {busy} />
+			<FileUpload bind:items maxSize={maxUpload} {busy} folderNotice="폴더는 놓을 수 없습니다. 파일을 골라 놓고, 폴더는 아래에 이름으로 적어 주세요." />
 
 			{#if bucket.public}
 				<p class="text-xs text-muted-foreground">
@@ -153,8 +153,8 @@
 				{/if}
 			</div>
 
-			<div class="flex flex-wrap items-center gap-3">
-				<Button disabled={busy || !items.length || badFolder} onclick={upload}>
+			<div class="flex flex-col gap-2">
+				<Button size="lg" class="h-10 w-full" disabled={busy || !items.length || badFolder} onclick={upload}>
 					<FileUp />{busy ? '올리는 중' : items.length ? `${items.length}개 올리기` : '올리기'}
 				</Button>
 				{#if done}<span role="status">{done}</span>{/if}

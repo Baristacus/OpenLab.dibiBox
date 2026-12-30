@@ -201,6 +201,10 @@ function createPool() {
 				pump();
 			});
 		},
+		/** 실행 중이거나 기다리는 SQL이 모두 끝날 때까지 기다린다. */
+		async idle() {
+			while (waiting.length || [...runners].some((r) => r.task)) await new Promise<void>((wake) => idleWaiters.push(wake));
+		},
 		/** 파일을 바꾸거나 지울 때: 실행 중인 SQL이 끝나기를 기다리고, 그동안 새로 시작하지 않는다. */
 		async exclusive<T>(path: string, change: () => T): Promise<T> {
 			while (locked.has(path) || running(path)) await new Promise<void>((wake) => idleWaiters.push(wake));
@@ -217,5 +221,5 @@ function createPool() {
 }
 
 // 개발 서버가 모듈을 다시 읽어도 프로세스가 쌓이지 않게 전역에 하나만 둔다.
-const global = globalThis as { dibiboxRunner?: ReturnType<typeof createPool> };
-export const runner = (global.dibiboxRunner ??= createPool());
+const global = globalThis as { dibiboxSqlRunner?: ReturnType<typeof createPool> };
+export const runner = (global.dibiboxSqlRunner ??= createPool());

@@ -37,6 +37,9 @@
 	<div class="flex w-full max-w-sm flex-col gap-6">
 		<Logo class="justify-center gap-3 text-xl tracking-wider" markClass="size-9" />
 		<div class="rounded-xl border bg-card p-6 shadow-sm">
+			{#if page.url.searchParams.has('restored')}
+				<p class="mb-4 rounded-lg bg-muted p-3" role="status">백업에서 복구했습니다. 백업할 때의 비밀번호로 로그인하세요.</p>
+			{/if}
 			<p class="mb-4 text-muted-foreground">
 				{data.setup ? '처음 쓰는 계정을 만듭니다. 계정 이름은 데이터베이스 주소에 들어갑니다.' : '관리 화면에 로그인합니다.'}
 			</p>

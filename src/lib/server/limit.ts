@@ -14,3 +14,10 @@ export function refuseBody(request: Request, pathname: string, signedIn: boolean
 	if (Number(request.headers.get('content-length') ?? 0) > max) return new Response('요청이 너무 큽니다.', { status: 413 });
 	return null;
 }
+
+/** 요청 크기 상한(BODY_SIZE_LIMIT, 기본 512M). 관리 화면에서 올릴 수 있는 백업 파일의 크기다. */
+export function bodyLimit() {
+	const match = /^(\d+)([KMG])?$/i.exec(process.env.BODY_SIZE_LIMIT ?? '');
+	if (!match) return 512 * 1024 * 1024;
+	return Number(match[1]) * 1024 ** ['', 'K', 'M', 'G'].indexOf((match[2] ?? '').toUpperCase());
+}

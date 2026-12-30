@@ -171,6 +171,12 @@ export const newId = () => Bun.randomUUIDv7();
 
 let cached: { dir: string; db: Database } | undefined;
 
+/** 백업에서 복구하며 파일을 바꿀 때 닫는다. 다음에 쓸 때 다시 연다. */
+export function closeSystemDb() {
+	cached?.db.close();
+	cached = undefined;
+}
+
 export function systemDb(): Database {
 	const dir = dataDir();
 	if (cached?.dir === dir) return cached.db;

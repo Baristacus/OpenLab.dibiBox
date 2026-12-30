@@ -18,11 +18,15 @@ export function hasAccount() {
 	return systemDb().query('SELECT 1 FROM accounts LIMIT 1').get() !== null;
 }
 
+function assertPassword(password: string) {
+	if (password.length < 8 || password.length > 200)
+		throw new AppError(400, 'WEAK_PASSWORD', '비밀번호는 8자 이상으로 정합니다.');
+}
+
 /** 1단계는 계정 하나만 만든다. */
 export async function createFirstAccount(name: string, password: string): Promise<Account> {
 	assertName(name, '계정 이름');
-	if (password.length < 8 || password.length > 200)
-		throw new AppError(400, 'WEAK_PASSWORD', '비밀번호는 8자 이상으로 정합니다.');
+	assertPassword(password);
 	const hash = await Bun.password.hash(password);
 	const db = systemDb();
 	return db.transaction(() => {
@@ -50,6 +54,22 @@ export async function verifyLogin(name: string, password: string, address: strin
 		throw new AppError(401, 'LOGIN_FAILED', '계정 이름이나 비밀번호가 맞지 않습니다.');
 	failures.delete(address);
 	return { id: row.id, name: row.name };
+}
+
+/** 지금 비밀번호를 확인하고 바꾼다. 모든 로그인 세션이 끝나므로, 이어서 쓰려면 새 세션을 시작한다. */
+export async function changePassword(account: Account, current: string, next: string, address: string) {
+	assertPassword(next);
+	await verifyLogin(account.name, current, address).catch((error) => {
+		if (error instanceof AppError && error.code === 'LOGIN_FAILED')
+			throw new AppError(401, 'LOGIN_FAILED', '지금 비밀번호가 맞지 않습니다.');
+		throw error;
+	});
+	const hash = await Bun.password.hash(next);
+	const db = systemDb();
+	db.transaction(() => {
+		db.query('UPDATE accounts SET password_hash = $hash WHERE id = $id').run({ hash, id: account.id });
+		db.query('DELETE FROM sessions WHERE account_id = $id').run({ id: account.id });
+	})();
 }
 
 function setCookie(cookies: Cookies, token: string, secure: boolean) {

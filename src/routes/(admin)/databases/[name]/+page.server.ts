@@ -4,6 +4,7 @@ import { AppError } from '#lib/server/errors.ts';
 import { deleteDatabase, getDatabase, restoreDatabase } from '#lib/server/db/databases.ts';
 import { exec, query, schema } from '#lib/server/db/engine.ts';
 import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib/server/keys/index.ts';
+import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
 const PAGE_SIZE = 50;
@@ -42,6 +43,7 @@ export const load = async ({ locals, params, url }) => {
 		selected: selected?.name ?? null,
 		page,
 		view,
+		maxUpload: bodyLimit(),
 		keys: listKeys(record.id),
 		grants: listGrants(record.id)
 	};

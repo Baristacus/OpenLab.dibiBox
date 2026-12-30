@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { copyText } from '#lib/clipboard.js';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
+	import FileUpload, { type UploadItem } from '#lib/components/common/file-upload.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import ResultTable from '#lib/components/result-table.svelte';
@@ -32,6 +33,11 @@
 	let confirmName = $derived.by(() => {
 		void name;
 		return '';
+	});
+	/** 복원하려고 고른 파일 */
+	let restoreItems = $derived.by(() => {
+		void name;
+		return [] as UploadItem[];
 	});
 
 	const endpoints = $derived(
@@ -221,7 +227,10 @@
 					<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><Download class="size-5" /></span>
 					<h2 class="text-base font-bold">백업</h2>
 				</div>
-				<p class="text-muted-foreground">지금 내용을 SQLite 파일로 받습니다.</p>
+				<p class="text-muted-foreground">
+					<strong>이 데이터베이스만</strong> SQLite 파일로 받습니다. 계정, 모든 데이터베이스, 저장소 파일까지 한 번에 백업하려면 
+					<a href="/settings?tab=backup" class="underline underline-offset-4">설정의 백업</a>을 쓰세요.
+				</p>
 				<Button class="mt-auto self-start" href="/databases/{data.database.name}/backup" download data-sveltekit-reload>
 					<Download />백업 받기
 				</Button>
@@ -232,9 +241,22 @@
 					<h2 class="text-base font-bold">복원</h2>
 				</div>
 				<p class="text-muted-foreground">올린 파일의 내용으로 바꿉니다. 바꾸기 직전 내용은 데이터 폴더에 .before-restore 파일로 한 벌 남습니다.</p>
-				<form method="POST" action="?/restore" enctype="multipart/form-data" {@attach enhance(withLoading())} class="mt-auto flex flex-wrap gap-2">
-					<Input name="file" type="file" class="max-w-sm grow basis-48" aria-label="백업 파일" required />
-					<Button type="submit" variant="outline">복원</Button>
+				<form
+					method="POST"
+					action="?/restore"
+					enctype="multipart/form-data"
+					{@attach enhance(withLoading(({ formData, cancel }) => {
+						if (!restoreItems.length) return cancel();
+						formData.set('file', restoreItems[0].file);
+						return async ({ result, update }) => {
+							await update();
+							if (result.type === 'success') restoreItems = [];
+						};
+					}))}
+					class="mt-auto flex flex-col gap-3"
+				>
+					<FileUpload bind:items={restoreItems} maxSize={data.maxUpload} multiple={false} hint="SQLite 백업 파일 하나, {formatSize(data.maxUpload)}까지" />
+					<Button type="submit" size="lg" class="h-10 w-full" disabled={!restoreItems.length}><Upload />복원</Button>
 				</form>
 			</section>
 			<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5 md:col-span-2">

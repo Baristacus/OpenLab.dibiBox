@@ -1,12 +1,17 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { readSession } from '#lib/server/auth/index.ts';
+import { isRestoring } from '#lib/server/backup.ts';
 import { handleOAuth } from '#lib/server/oauth/http.ts';
 import { handleS3 } from '#lib/server/s3/http.ts';
 import { refuseBody } from '#lib/server/limit.ts';
 import { isCrossSiteForm } from '#lib/server/origin.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
+	// 백업에서 복구하는 동안에는 데이터 파일이 바뀌므로 어떤 요청도 받지 않는다.
+	if (isRestoring())
+		return new Response('백업을 복구하는 중입니다. 잠시 뒤에 다시 시도하세요.', { status: 503, headers: { 'retry-after': '10' } });
+
 	// S3 서명이 있는 요청은 로컬 저장소가 받는다. 서명만 믿으며 로그인 세션은 보지 않는다.
 	const s3 = await handleS3(event.request, event.url);
 	if (s3) return s3;

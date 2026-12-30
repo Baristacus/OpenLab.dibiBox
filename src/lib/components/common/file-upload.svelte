@@ -15,7 +15,25 @@
 	import { formatSize } from '#lib/format.js';
 
 	/* 끌어다 놓거나 눌러서 파일을 고르고, 올리기 전 목록을 보여 준다. 올리는 일은 부모가 한다. */
-	let { items = $bindable(), maxSize, busy = false }: { items: UploadItem[]; maxSize: number; busy?: boolean } = $props();
+	let {
+		items = $bindable(),
+		maxSize,
+		busy = false,
+		multiple = true,
+		accept,
+		hint,
+		folderNotice = '폴더는 놓을 수 없습니다. 파일을 골라 놓아 주세요.'
+	}: {
+		items: UploadItem[];
+		maxSize: number;
+		busy?: boolean;
+		/** false면 하나만 받고, 다시 고르면 바꾼다. */
+		multiple?: boolean;
+		accept?: string;
+		/** 고르는 영역의 안내 문구 */
+		hint?: string;
+		folderNotice?: string;
+	} = $props();
 
 	let dragging = $state(false);
 	let notice = $state('');
@@ -26,8 +44,13 @@
 	function add(files: File[]) {
 		const big = files.filter((file) => file.size > maxSize);
 		notice = big.length ? `${big.map((file) => `${file.name} (${formatSize(file.size)})`).join(', ')}은 ${formatSize(maxSize)}를 넘어 올릴 수 없습니다.` : '';
-		const next = [...items];
 		renamed = [];
+		if (!multiple) {
+			if (files.length > 1) notice = '파일 하나만 올릴 수 있습니다. 하나만 골라 주세요.';
+			else if (files.length && !big.length) items = [{ file: files[0], original: files[0].name, state: 'waiting', message: '' }];
+			return;
+		}
+		const next = [...items];
 		for (const file of files.filter((file) => file.size <= maxSize)) {
 			// 이름, 크기, 수정한 때가 모두 같으면 같은 파일을 다시 담은 것으로 본다.
 			if (next.some((i) => i.original === file.name && i.file.size === file.size && i.file.lastModified === file.lastModified)) continue;
@@ -56,7 +79,7 @@
 		if (busy) return;
 		const entries = Array.from(event.dataTransfer?.items ?? [], (item) => item.webkitGetAsEntry());
 		if (entries.some((entry) => entry?.isDirectory)) {
-			notice = '폴더는 놓을 수 없습니다. 파일을 골라 놓고, 폴더는 아래에 이름으로 적어 주세요.';
+			notice = folderNotice;
 			return;
 		}
 		add(Array.from(event.dataTransfer?.files ?? []));
@@ -84,10 +107,11 @@
 	>
 		<FileUp class="mb-1 size-6 text-muted-foreground" />
 		<span class="font-bold">파일을 여기에 끌어다 놓거나 눌러서 고르세요</span>
-		<span class="text-xs text-muted-foreground">여러 개를 고를 수 있습니다. 파일 하나에 {formatSize(maxSize)}까지</span>
+		<span class="text-xs text-muted-foreground">{hint ?? `여러 개를 고를 수 있습니다. 파일 하나에 ${formatSize(maxSize)}까지`}</span>
 		<input
 			type="file"
-			multiple
+			{multiple}
+			{accept}
 			class="sr-only"
 			disabled={busy}
 			onchange={(e) => {
@@ -104,8 +128,8 @@
 	{/if}
 
 	{#if items.length}
-		<p class="text-xs text-muted-foreground">올릴 파일 {items.length}개 · {formatSize(total)}</p>
-		<ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+		{#if multiple}<p class="text-xs text-muted-foreground">올릴 파일 {items.length}개 · {formatSize(total)}</p>{/if}
+		<ul class={['grid grid-cols-1 gap-2', multiple && 'sm:grid-cols-2']}>
 			{#each items as item (item.file.name)}
 				<li class={['flex items-center gap-3 rounded-xl border p-3', item.state === 'failed' && 'border-destructive/40 bg-destructive/5']}>
 					<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
