@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ExternalLink, LogOut, Plus } from '@lucide/svelte';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
+	import NavigationProgress from '#lib/components/common/navigation-progress.svelte';
 	import Logo from '#lib/components/logo.svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
@@ -119,8 +120,9 @@
 				</Sidebar.Menu>
 			</Sidebar.Footer>
 		</Sidebar.Root>
-		<Sidebar.Inset class="min-h-0 min-w-0 overflow-hidden md:border">
+		<Sidebar.Inset class="min-h-0 min-w-0 overflow-hidden md:border" aria-busy={!!navigating.to}>
 			{@render children()}
+			<NavigationProgress />
 		</Sidebar.Inset>
 	</Sidebar.Provider>
 	<NewDatabaseDialog bind:open={creating} />

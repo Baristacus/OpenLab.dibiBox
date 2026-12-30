@@ -2,6 +2,7 @@
 	import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 	import { Fingerprint, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { refreshAll } from '$app/navigation';
 	import PageBody from '#lib/components/common/page-body.svelte';
@@ -93,10 +94,10 @@
 							method="POST"
 							action="?/remove"
 							class="ml-auto"
-							{@attach enhance(async ({ cancel }) => {
+							{@attach enhance(withLoading(async ({ cancel }) => {
 								const ok = await askConfirm({ title: `'${passkey.name}' 패스키를 삭제할까요?`, description: '이 패스키로는 더 이상 로그인할 수 없습니다.', action: '삭제', destructive: true });
 								if (!ok) cancel();
-							})}
+							}))}
 						>
 							<input type="hidden" name="id" value={passkey.id} />
 							<Button type="submit" size="sm" variant="outline">삭제</Button>
@@ -127,7 +128,7 @@
 			</div>
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
-				<Button type="submit" disabled={pending}>등록</Button>
+				<Button type="submit" disabled={pending} aria-busy={pending}>등록</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

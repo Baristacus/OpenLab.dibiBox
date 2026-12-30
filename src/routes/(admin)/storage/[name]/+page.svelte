@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, CircleCheck, CircleX, Copy, FileUp, Gauge, Globe, HardDrive, KeyRound, Plus, Stethoscope, Trash2, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import FilesPanel from './files-panel.svelte';
 	import { copyText } from '#lib/clipboard.js';
@@ -155,7 +156,7 @@
 									method="POST"
 									action="?/revoke"
 									class="ml-auto"
-									{@attach enhance(async ({ cancel }) => {
+									{@attach enhance(withLoading(async ({ cancel }) => {
 										const ok = await askConfirm(
 											key.managed
 												? {
@@ -167,7 +168,7 @@
 												: { title: `'${key.name}' 키의 이 버킷 권한을 해제할까요?`, description: '키를 쓰는 앱은 이 버킷에 접근하지 못합니다.', action: '권한 해제', destructive: true }
 										);
 										if (!ok) cancel();
-									})}
+									}))}
 								>
 									<input type="hidden" name="id" value={key.id} />
 									<Button type="submit" size="sm" variant="outline">{key.managed ? '삭제' : '권한 해제'}</Button>
@@ -199,14 +200,14 @@
 						method="POST"
 						action="?/visibility"
 						class="mt-auto"
-						{@attach enhance(async ({ cancel }) => {
+						{@attach enhance(withLoading(async ({ cancel }) => {
 							const ok = await askConfirm(
 								bucket.public
 									? { title: '공개 읽기를 끌까요?', description: '공개 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.', action: '끄기' }
 									: { title: '공개 읽기를 켤까요?', description: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 이미 올려 둔 사진과 동영상의 촬영 위치는 지워지지 않습니다.`, action: '켜기' }
 							);
 							if (!ok) cancel();
-						})}
+						}))}
 					>
 						<input type="hidden" name="public" value={bucket.public ? 'off' : 'on'} />
 						<Button type="submit" variant="outline">{bucket.public ? '끄기' : '켜기'}</Button>
@@ -237,13 +238,13 @@
 						method="POST"
 						action="?/check"
 						class="mt-auto"
-						{@attach enhance(() => {
+						{@attach enhance(withLoading(() => {
 							checking = true;
 							return async ({ update }) => {
 								await update();
 								checking = false;
 							};
-						})}
+						}))}
 					>
 						<Button type="submit" variant="outline" disabled={checking}>{checking ? '점검 중' : '점검하기'}</Button>
 					</form>
@@ -255,7 +256,7 @@
 					<h2 class="text-base font-bold">용량 제한</h2>
 				</div>
 				{#key `${id}:${bucket.quotas.maxSize}:${bucket.quotas.maxObjects}`}
-					<form method="POST" action="?/quotas" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-3">
+					<form method="POST" action="?/quotas" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="grid gap-3">
 						<div class="grid gap-2">
 							<Label for="maxSize">최대 크기(GB)</Label>
 							<Input id="maxSize" name="maxSize" type="number" min="0" step="any" placeholder="제한 없음" value={bucket.quotas.maxSize ? bucket.quotas.maxSize / 1024 ** 3 : ''} />
@@ -281,7 +282,7 @@
 						<Trash2 />버킷 삭제
 					</AlertDialog.Trigger>
 					<AlertDialog.Content>
-						<form method="POST" action="?/delete" {@attach enhance()} class="grid gap-4">
+						<form method="POST" action="?/delete" {@attach enhance(withLoading())} class="grid gap-4">
 							<AlertDialog.Header>
 								<AlertDialog.Title>{bucket.name} 버킷을 삭제할까요?</AlertDialog.Title>
 								<AlertDialog.Description>
@@ -312,10 +313,10 @@
 		<form
 			method="POST"
 			action="?/issue"
-			{@attach enhance(() => async ({ result, update }) => {
+			{@attach enhance(withLoading(() => async ({ result, update }) => {
 				if (result.type === 'success') adding = false;
 				await update();
-			})}
+			}))}
 			class="grid gap-4"
 		>
 			<div class="grid gap-2">

@@ -2,6 +2,7 @@
 	import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 	import { Fingerprint } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
 	import Logo from '#lib/components/logo.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -39,7 +40,7 @@
 			<p class="mb-4 text-muted-foreground">
 				{data.setup ? '처음 쓰는 계정을 만듭니다. 계정 이름은 데이터베이스 주소에 들어갑니다.' : '관리 화면에 로그인합니다.'}
 			</p>
-		<form method="POST" {@attach enhance()} class="grid gap-4">
+		<form method="POST" {@attach enhance(withLoading())} class="grid gap-4">
 			<div class="grid gap-2">
 				<Label for="name">계정 이름</Label>
 				<Input id="name" name="name" autocomplete="username" autocapitalize="none" required />
@@ -66,7 +67,7 @@
 		</form>
 			{#if data.passkey}
 				<div class="mt-4 grid gap-2 border-t pt-4">
-					<Button variant="outline" disabled={pending} onclick={loginWithPasskey}><Fingerprint />패스키로 로그인</Button>
+					<Button variant="outline" disabled={pending} aria-busy={pending} onclick={loginWithPasskey}><Fingerprint />패스키로 로그인</Button>
 					{#if passkeyError}<p class="text-sm text-destructive" role="alert">{passkeyError}</p>{/if}
 				</div>
 			{/if}

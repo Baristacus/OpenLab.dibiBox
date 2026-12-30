@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, Copy, KeyRound, Plug, Plus, Download } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { copyText } from '#lib/clipboard.js';
@@ -117,7 +118,7 @@
 					<Dialog.Title>{database}의 키 발급</Dialog.Title>
 					<Dialog.Description>원문은 발급한 직후 한 번만 보입니다.</Dialog.Description>
 				</Dialog.Header>
-				<form method="POST" action="?/issue" {@attach enhance(issue)} class="grid gap-4">
+				<form method="POST" action="?/issue" {@attach enhance(withLoading(issue))} class="grid gap-4">
 					<div class="grid gap-2">
 						<Label for="key-label">이름</Label>
 						<Input id="key-label" name="label" autocomplete="off" placeholder="예: 블로그 서버" maxlength={60} required />
@@ -174,11 +175,11 @@
 							<form
 								method="POST"
 								action="?/{action}"
-								{@attach enhance(async ({ cancel }) => {
+								{@attach enhance(withLoading(async ({ cancel }) => {
 									const ok = await askConfirm({ title: `'${key.label}' 키를 ${label}할까요?`, description: '지금 키는 바로 못 쓰게 됩니다.', action: label, destructive: true });
 									if (!ok) cancel();
 									reset();
-								})}
+								}))}
 							>
 								<input type="hidden" name="id" value={key.id} />
 								<Button type="submit" size="sm" variant="outline">{label}</Button>
@@ -233,10 +234,10 @@
 						method="POST"
 						action="?/disconnect"
 						class="ml-auto"
-						{@attach enhance(async ({ cancel }) => {
+						{@attach enhance(withLoading(async ({ cancel }) => {
 							const ok = await askConfirm({ title: `'${grant.client_name}' 연결을 끊을까요?`, description: '다시 쓰려면 로그인해야 합니다.', action: '연결 끊기', destructive: true });
 							if (!ok) cancel();
-						})}
+						}))}
 					>
 						<input type="hidden" name="id" value={grant.id} />
 						<Button type="submit" size="sm" variant="outline">연결 끊기</Button>

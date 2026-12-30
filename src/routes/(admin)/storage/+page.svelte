@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, HardDrive, KeyRound, Plus, Unplug } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
@@ -74,10 +75,10 @@
 			<form
 				method="POST"
 				action="?/disconnect"
-				{@attach enhance(async ({ cancel }) => {
+				{@attach enhance(withLoading(async ({ cancel }) => {
 					const ok = await askConfirm({ title: '저장소 연결을 끊을까요?', description: 'Garage의 버킷, 파일, 키는 남고, 파일 관리용 dibibox-files 키만 삭제합니다.', action: '연결 끊기', destructive: true });
 					if (!ok) cancel();
-				})}
+				}))}
 			>
 				<Button type="submit" size="sm" variant="outline"><Unplug />연결 끊기</Button>
 			</form>
@@ -95,7 +96,7 @@
 			<p class="text-muted-foreground">
 				Garage v2의 관리 API로 버킷과 키를 만듭니다. 파일은 Garage에 저장되며 dibiBox를 거치지 않습니다.
 			</p>
-			<form method="POST" action="?/connect" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+			<form method="POST" action="?/connect" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
 				<div class="grid gap-2">
 					<Label for="s3Endpoint">S3 주소</Label>
 					<Input id="s3Endpoint" name="s3Endpoint" type="url" placeholder="https://s3.example.com" autocomplete="off" required />
@@ -138,7 +139,7 @@
 			<Dialog.Title>새 버킷</Dialog.Title>
 			<Dialog.Description>영문 소문자, 숫자, 하이픈(-), 점(.)으로 3~63자입니다.</Dialog.Description>
 		</Dialog.Header>
-		<form method="POST" action="?/create" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-4">
+		<form method="POST" action="?/create" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="grid gap-4">
 			{#if data.connection && !data.problem}
 				<div class="grid gap-2">
 					<Label for="bucket-target">저장 위치</Label>

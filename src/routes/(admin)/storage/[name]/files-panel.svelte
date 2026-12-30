@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Download, ExternalLink, FileUp } from '@lucide/svelte';
 	import { deserialize, enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { refreshAll } from '$app/navigation';
 	import FileUpload, { type UploadItem } from '#lib/components/common/file-upload.svelte';
 	import { copyText } from '#lib/clipboard.js';
@@ -198,10 +199,10 @@
 										<form
 											method="POST"
 											action="?/remove&page={stored.page}"
-											{@attach enhance(async ({ cancel }) => {
+											{@attach enhance(withLoading(async ({ cancel }) => {
 												const ok = await askConfirm({ title: `'${file.key}' 파일을 삭제할까요?`, description: '되돌릴 수 없습니다.', action: '삭제', destructive: true });
 												if (!ok) cancel();
-											})}
+											}))}
 										>
 											<input type="hidden" name="key" value={file.key} />
 											<Button type="submit" size="sm" variant="outline">삭제</Button>

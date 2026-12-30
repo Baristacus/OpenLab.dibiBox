@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, Copy, Database, Download, Play, SquareTerminal, Table2, Trash2, Upload, Wrench, Eye, KeyRound } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
 	import { copyText } from '#lib/clipboard.js';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
@@ -175,7 +176,7 @@
 			<form
 				method="POST"
 				action="?/sql"
-				{@attach enhance(() => ({ update }) => update({ reset: false }))}
+				{@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))}
 				class="overflow-hidden rounded-2xl border bg-card shadow-xs focus-within:border-brand-orange"
 			>
 				<Textarea
@@ -225,7 +226,7 @@
 					<h2 class="text-base font-bold">복원</h2>
 				</div>
 				<p class="text-muted-foreground">올린 파일의 내용으로 바꿉니다. 바꾸기 직전 내용은 데이터 폴더에 .before-restore 파일로 한 벌 남습니다.</p>
-				<form method="POST" action="?/restore" enctype="multipart/form-data" {@attach enhance()} class="mt-auto flex flex-wrap gap-2">
+				<form method="POST" action="?/restore" enctype="multipart/form-data" {@attach enhance(withLoading())} class="mt-auto flex flex-wrap gap-2">
 					<Input name="file" type="file" class="max-w-sm grow basis-48" aria-label="백업 파일" required />
 					<Button type="submit" variant="outline">복원</Button>
 				</form>
@@ -241,7 +242,7 @@
 						<Trash2 />데이터베이스 삭제
 					</AlertDialog.Trigger>
 					<AlertDialog.Content>
-						<form method="POST" action="?/delete" {@attach enhance()} class="grid gap-4">
+						<form method="POST" action="?/delete" {@attach enhance(withLoading())} class="grid gap-4">
 							<AlertDialog.Header>
 								<AlertDialog.Title>{path}를 삭제할까요?</AlertDialog.Title>
 								<AlertDialog.Description>
