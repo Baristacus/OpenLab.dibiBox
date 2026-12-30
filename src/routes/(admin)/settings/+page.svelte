@@ -5,6 +5,7 @@
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import BackupPanel from './backup-panel.svelte';
+	import BenchActions from './bench-actions.svelte';
 	import BenchPanel from './bench-panel.svelte';
 	import SecurityPanel from './security-panel.svelte';
 
@@ -18,11 +19,16 @@
 
 <PageBody>
 	<Tabs.Root bind:value={tab} class="gap-4">
-		<Tabs.List>
-			<Tabs.Trigger value="security" class="px-3"><ShieldCheck />보안</Tabs.Trigger>
-			<Tabs.Trigger value="backup" class="px-3"><Archive />백업</Tabs.Trigger>
-			<Tabs.Trigger value="bench" class="px-3"><Gauge />성능 측정</Tabs.Trigger>
-		</Tabs.List>
+		<div class="flex flex-wrap items-center gap-2">
+			<Tabs.List>
+				<Tabs.Trigger value="security" class="px-3"><ShieldCheck />보안</Tabs.Trigger>
+				<Tabs.Trigger value="backup" class="px-3"><Archive />백업</Tabs.Trigger>
+				<Tabs.Trigger value="bench" class="px-3"><Gauge />성능 측정</Tabs.Trigger>
+			</Tabs.List>
+			{#if tab === 'bench'}
+				<BenchActions {data} />
+			{/if}
+		</div>
 		<Tabs.Content value="security" class="flex flex-col gap-4">
 			<SecurityPanel {data} {form} />
 		</Tabs.Content>

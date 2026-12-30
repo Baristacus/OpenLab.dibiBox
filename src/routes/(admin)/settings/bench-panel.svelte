@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Download, Gauge } from '@lucide/svelte';
+	import { Gauge } from '@lucide/svelte';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { askConfirm } from '#lib/confirm.svelte.js';
-	import { benchReport, DEFAULT_ASSUMPTION, estimateUsers, feel, SCENARIOS, SERVICES, verdict, VERDICTS } from '#lib/bench.js';
+	import { DEFAULT_ASSUMPTION, estimateUsers, feel, SCENARIOS, SERVICES, verdict, VERDICTS } from '#lib/bench.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -38,17 +38,6 @@
 	const label = (id: string) => SCENARIOS.find((s) => s.id === id)?.label ?? id;
 	const mixed = $derived(latest?.measures.find((m) => m.id === 'mixed'));
 	const count = (value: number) => value.toLocaleString('ko-KR');
-
-	function download() {
-		const url = URL.createObjectURL(new Blob([benchReport(data.benchHistory, data.conditionHistory)], { type: 'text/markdown' }));
-		const now = new Date();
-		const two = (n: number) => String(n).padStart(2, '0');
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = `dibibox-benchmark-${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.md`;
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-	}
 
 	const confirmStart = (seconds: number) =>
 		askConfirm({
@@ -300,26 +289,4 @@
 			</Table.Root>
 		</div>
 	</section>
-{/if}
-
-{#if data.benchHistory.length || data.conditionHistory.length}
-	<div class="flex shrink-0 flex-col gap-3">
-		<Button size="lg" class="h-10 w-full" onclick={download}><Download />결과 내려받기 (마크다운)</Button>
-		<form
-			method="POST"
-			action="?tab=bench&/resetBench"
-			class="self-end"
-			{@attach enhance(withLoading(async ({ cancel }) => {
-				const ok = await askConfirm({
-					title: '측정 기록을 모두 지울까요?',
-					description: '일반 측정과 내 조건 시험의 결과가 모두 사라집니다.',
-					action: '초기화',
-					destructive: true
-				});
-				if (!ok) cancel();
-			}))}
-		>
-			<Button type="submit" size="sm" variant="outline" disabled={data.bench.running}>기록 초기화</Button>
-		</form>
-	</div>
 {/if}
