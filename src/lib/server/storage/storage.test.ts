@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { systemDb } from '../db/system.ts';
-import { fakeGarage } from './fake-garage.ts';
+import { fakeGarage, fakeGarageS3 } from './fake-garage.ts';
+import { listFiles, openFile, removeFile, uploadFile } from './files.ts';
 import * as storage from './index.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-storage-'));
@@ -80,9 +81,36 @@ describe('storage', () => {
 		expect(fake.keys.size).toBe(before - 1);
 	});
 
+	test('files in a Garage bucket are handled with one hidden key', async () => {
+		const s3 = fakeGarageS3(fake);
+		try {
+			await storage.connect('1', { ...input, s3Endpoint: s3.url });
+			const id = await storage.createBucket('1', 'garage-files', 'garage');
+			const before = fake.keys.size;
+			expect((await listFiles('1', id)).files).toEqual([]);
+			const key = await uploadFile('1', id, 'posts', new File(['hello'], '표지 & 1.txt', { type: 'text/plain' }));
+			expect((await listFiles('1', id)).files).toMatchObject([{ key: 'posts/표지 & 1.txt', size: 5 }]);
+			const opened = await openFile('1', id, key);
+			expect([await new Response(opened.body).text(), opened.type.split(';')[0]]).toEqual(['hello', 'text/plain']);
+			// 키는 하나만 만들고, 버킷 화면의 키 목록에는 보이지 않는다.
+			expect(fake.keys.size).toBe(before + 1);
+			expect((await storage.getBucket('1', id)).keys).toEqual([]);
+			await removeFile('1', id, key);
+			await expect(openFile('1', id, key)).rejects.toMatchObject({ code: 'NoSuchKey' });
+			// Garage에서 키를 지워도 다시 만든다.
+			for (const [keyId, value] of fake.keys) if (value.name === storage.FILE_KEY_NAME) fake.keys.delete(keyId);
+			expect((await listFiles('1', id)).files).toEqual([]);
+			await storage.disconnect('1');
+			expect([...fake.keys.values()].filter((k) => k.name === storage.FILE_KEY_NAME)).toEqual([]);
+		} finally {
+			s3.stop();
+			await storage.connect('1', input);
+		}
+	});
+
 	test('disconnecting leaves Garage untouched', async () => {
 		const count = fake.buckets.size;
-		storage.disconnect('1');
+		await storage.disconnect('1');
 		expect(storage.getConnection('1')).toBeNull();
 		expect(await storage.bucketNames('1')).toEqual([]);
 		expect(fake.buckets.size).toBe(count);

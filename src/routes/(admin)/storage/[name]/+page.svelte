@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, Copy, Gauge, Globe, HardDrive, KeyRound, Plus, Trash2 } from '@lucide/svelte';
+	import { Check, Copy, FileUp, Gauge, Globe, HardDrive, KeyRound, Plus, Trash2, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import FilesPanel from './files-panel.svelte';
 	import { copyText } from '#lib/clipboard.js';
@@ -11,12 +11,17 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { formatSize, formatTime } from '#lib/format.js';
 
 	let { data, form } = $props();
 	const bucket = $derived(data.bucket);
 	// 다른 버킷으로 옮기면 화면이 재사용되므로 입력 상태를 되돌린다.
 	const id = $derived(data.bucket.id);
+	let tab = $derived.by(() => {
+		void id;
+		return 'files';
+	});
 	let adding = $derived.by(() => {
 		void id;
 		return false;
@@ -46,8 +51,8 @@
 	]);
 	/** 방금 복사한 값. 같은 버튼에만 표시한다. */
 	let copied = $state('');
-	async function copy(text: string) {
-		if (!(await copyText(text))) return;
+	async function copy(text: string, what: string) {
+		if (!(await copyText(text, what))) return;
 		copied = text;
 		setTimeout(() => (copied = ''), 1500);
 	}
@@ -88,7 +93,7 @@
 				<li class="flex items-center gap-3 rounded-lg bg-muted py-1 pr-1 pl-3">
 					<span class="w-16 shrink-0 text-xs font-semibold text-muted-foreground">{label}</span>
 					<code class="min-w-0 flex-1 text-xs break-all">{value}</code>
-					<Button size="icon-sm" variant="ghost" aria-label="{label} 복사" onclick={() => copy(value)}>
+					<Button size="icon-sm" variant="ghost" aria-label="{label} 복사" onclick={() => copy(value, label)}>
 						{#if copied === value}<Check />{:else}<Copy />{/if}
 					</Button>
 				</li>
@@ -102,139 +107,153 @@
 		<p role="status">{form.deleted ? '키를 삭제했습니다.' : '이 버킷의 권한을 해제했습니다. 키는 Garage에 남아 있습니다.'}</p>
 	{/if}
 
-	{#if settings}
-		<section class="flex shrink-0 flex-col gap-3 rounded-2xl border border-brand-orange bg-card p-5">
-			<h2 class="text-base font-bold">새 키</h2>
-			<p>비밀키는 지금 한 번만 보입니다. 앱의 설정에 옮겨 두세요.</p>
-			<pre class="overflow-auto rounded-lg bg-muted p-3 text-xs">{settings}</pre>
-			<Button size="sm" class="self-start" onclick={() => copy(settings)}>
-				{#if copied === settings}<Check />복사했습니다{:else}<Copy />복사{/if}
-			</Button>
-		</section>
-	{/if}
+	{#key id}
+	<Tabs.Root bind:value={tab} class="gap-4">
+		<Tabs.List>
+			<Tabs.Trigger value="files" class="px-2 sm:px-3"><FileUp class="hidden sm:block" />파일</Tabs.Trigger>
+			<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />S3 키</Tabs.Trigger>
+			<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />설정과 삭제</Tabs.Trigger>
+		</Tabs.List>
 
-	<FilesPanel {bucket} stored={data.stored} publicBase={data.publicBase} maxUpload={data.maxUpload} {form} />
+		<Tabs.Content value="files">
+			<FilesPanel {bucket} stored={data.stored} publicBase={data.publicBase} maxUpload={data.maxUpload} {form} />
+		</Tabs.Content>
 
-	<section class="flex shrink-0 flex-col gap-3">
-		<div class="flex items-center justify-between gap-2">
-			<h2 class="flex items-center gap-2 text-base font-bold">
-				<KeyRound class="size-4" />S3 키 <span class="text-xs font-normal text-muted-foreground">{bucket.keys.length}개</span>
-			</h2>
-			<Button size="sm" onclick={() => (adding = true)}><Plus />키 만들기</Button>
-		</div>
-		{#if bucket.keys.length}
-			<ul class="grid grid-cols-1 gap-2">
-				{#each bucket.keys as key (key.id)}
-					<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
-						<span class="flex min-w-40 flex-1 flex-col gap-0.5">
-							<span class="truncate font-bold" title={key.name}>{key.name}</span>
-							<code class="truncate text-xs text-muted-foreground">{key.id}</code>
-						</span>
-						<span class="text-xs text-muted-foreground">
-							{key.write ? (key.read ? '읽기 및 쓰기' : '쓰기') : key.read ? '읽기' : '소유'}{key.managed ? '' : ' · 외부에서 만든 키'}
-						</span>
-						<form
-							method="POST"
-							action="?/revoke"
-							class="ml-auto"
-							{@attach enhance(({ cancel }) => {
-								const text = key.managed
-									? `'${key.name}' 키를 삭제할까요?${bucket.storage === 'garage' ? ' 다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.' : ''}`
-									: `'${key.name}' 키의 이 버킷 권한을 해제할까요? 키를 쓰는 앱은 이 버킷에 접근하지 못합니다.`;
-								if (!confirm(text)) cancel();
-							})}
-						>
-							<input type="hidden" name="id" value={key.id} />
-							<Button type="submit" size="sm" variant="outline">{key.managed ? '삭제' : '권한 해제'}</Button>
-						</form>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">이 버킷을 쓰는 키가 없습니다.</p>
-		{/if}
-	</section>
+		<Tabs.Content value="keys" class="flex flex-col gap-4">
+			{#if settings}
+				<section class="flex shrink-0 flex-col gap-3 rounded-2xl border border-brand-orange bg-card p-5">
+					<h2 class="text-base font-bold">새 키</h2>
+					<p>비밀키는 지금 한 번만 보입니다. 앱의 설정에 옮겨 두세요.</p>
+					<pre class="overflow-auto rounded-lg bg-muted p-3 text-xs">{settings}</pre>
+					<Button size="sm" class="self-start" onclick={() => copy(settings, '접속 설정')}>
+						{#if copied === settings}<Check />복사했습니다{:else}<Copy />복사{/if}
+					</Button>
+				</section>
+			{/if}
 
-	{#if bucket.storage === 'local'}
-		<section class={['flex shrink-0 flex-wrap items-center gap-4', card]}>
-			<span class={[tile, navy]}><Globe class="size-5" /></span>
-			<div class="min-w-0 flex-1 basis-64">
-				<h2 class="text-base font-bold">공개 읽기 <span class="text-xs font-normal text-muted-foreground">{bucket.public ? '켜짐' : '꺼짐'}</span></h2>
-				<p class="text-muted-foreground">
-					{#if bucket.public}
-						'공개 주소' 뒤에 파일 이름을 붙이면 누구나 받을 수 있습니다. 올리기, 지우기, 목록 보기는 키가 필요합니다.
-					{:else}
-						켜면 주소를 아는 사람은 누구나 파일을 받을 수 있습니다. 블로그나 홈페이지의 이미지에 씁니다.
-					{/if}
-				</p>
-			</div>
-			<form
-				method="POST"
-				action="?/visibility"
-				{@attach enhance(({ cancel }) => {
-					const text = bucket.public
-						? '공개 읽기를 끌까요? 이 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.'
-						: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 공개 읽기를 켤까요?`;
-					if (!confirm(text)) cancel();
-				})}
-			>
-				<input type="hidden" name="public" value={bucket.public ? 'off' : 'on'} />
-				<Button type="submit" variant="outline">{bucket.public ? '끄기' : '켜기'}</Button>
-			</form>
-		</section>
-	{/if}
+			<section class="flex shrink-0 flex-col gap-3">
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="flex items-center gap-2 text-base font-bold">
+						<KeyRound class="size-4" />S3 키 <span class="text-xs font-normal text-muted-foreground">{bucket.keys.length}개</span>
+					</h2>
+					<Button size="sm" onclick={() => (adding = true)}><Plus />키 만들기</Button>
+				</div>
+				{#if bucket.keys.length}
+					<ul class="grid grid-cols-1 gap-2">
+						{#each bucket.keys as key (key.id)}
+							<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
+								<span class="flex min-w-40 flex-1 flex-col gap-0.5">
+									<span class="truncate font-bold" title={key.name}>{key.name}</span>
+									<code class="truncate text-xs text-muted-foreground">{key.id}</code>
+								</span>
+								<span class="text-xs text-muted-foreground">
+									{key.write ? (key.read ? '읽기 및 쓰기' : '쓰기') : key.read ? '읽기' : '소유'}{key.managed ? '' : ' · 외부에서 만든 키'}
+								</span>
+								<form
+									method="POST"
+									action="?/revoke"
+									class="ml-auto"
+									{@attach enhance(({ cancel }) => {
+										const text = key.managed
+											? `'${key.name}' 키를 삭제할까요?${bucket.storage === 'garage' ? ' 다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.' : ''}`
+											: `'${key.name}' 키의 이 버킷 권한을 해제할까요? 키를 쓰는 앱은 이 버킷에 접근하지 못합니다.`;
+										if (!confirm(text)) cancel();
+									})}
+								>
+									<input type="hidden" name="id" value={key.id} />
+									<Button type="submit" size="sm" variant="outline">{key.managed ? '삭제' : '권한 해제'}</Button>
+								</form>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">이 버킷을 쓰는 키가 없습니다.</p>
+				{/if}
+			</section>
+		</Tabs.Content>
 
-	<div class="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-2">
-		<section class={['flex flex-col gap-4', card]}>
-			<div class="flex items-center gap-3">
-				<span class={[tile, navy]}><Gauge class="size-5" /></span>
-				<h2 class="text-base font-bold">용량 제한</h2>
-			</div>
-			{#key `${id}:${bucket.quotas.maxSize}:${bucket.quotas.maxObjects}`}
-				<form method="POST" action="?/quotas" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-3">
-					<div class="grid gap-2">
-						<Label for="maxSize">최대 크기(GB)</Label>
-						<Input id="maxSize" name="maxSize" type="number" min="0" step="any" placeholder="제한 없음" value={bucket.quotas.maxSize ? bucket.quotas.maxSize / 1024 ** 3 : ''} />
+		<Tabs.Content value="manage" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+			{#if bucket.storage === 'local'}
+				<section class={['flex flex-col gap-4', card]}>
+					<div class="flex items-center gap-3">
+						<span class={[tile, navy]}><Globe class="size-5" /></span>
+						<h2 class="text-base font-bold">공개 읽기 <span class="text-xs font-normal text-muted-foreground">{bucket.public ? '켜짐' : '꺼짐'}</span></h2>
 					</div>
-					<div class="grid gap-2">
-						<Label for="maxObjects">최대 파일 수</Label>
-						<Input id="maxObjects" name="maxObjects" type="number" min="0" step="1" placeholder="제한 없음" value={bucket.quotas.maxObjects ?? ''} />
-					</div>
-					<p class="text-xs text-muted-foreground">0이나 빈 값이면 제한이 없습니다.</p>
-					<Button type="submit" variant="outline" class="justify-self-start">저장</Button>
-				</form>
-			{/key}
-		</section>
-
-		<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5">
-			<div class="flex items-center gap-3">
-				<span class={[tile, 'bg-destructive/10 text-destructive']}><Trash2 class="size-5" /></span>
-				<h2 class="text-base font-bold">삭제</h2>
-			</div>
-			<p class="text-muted-foreground">비어 있는 버킷만 지울 수 있습니다. 파일은 위의 파일 목록이나 S3 도구로 먼저 지우세요.</p>
-			<AlertDialog.Root onOpenChange={() => (confirmName = '')}>
-				<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', class: 'mt-auto self-start' })}>
-					<Trash2 />버킷 삭제
-				</AlertDialog.Trigger>
-				<AlertDialog.Content>
-					<form method="POST" action="?/delete" {@attach enhance()} class="grid gap-4">
-						<AlertDialog.Header>
-							<AlertDialog.Title>{bucket.name} 버킷을 삭제할까요?</AlertDialog.Title>
-							<AlertDialog.Description>
-								확인하려면 버킷 이름 <strong>{bucket.name}</strong>을 입력하세요.
-							</AlertDialog.Description>
-						</AlertDialog.Header>
-						<Input name="confirm" bind:value={confirmName} autocomplete="off" aria-label="버킷 이름 확인" />
-						{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
-						<AlertDialog.Footer>
-							<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
-							<Button type="submit" variant="destructive" disabled={confirmName !== bucket.name}>삭제</Button>
-						</AlertDialog.Footer>
+					<p class="text-muted-foreground">
+						{#if bucket.public}
+							'공개 주소' 뒤에 파일 이름을 붙이면 누구나 받을 수 있습니다. 올리기, 지우기, 목록 보기는 키가 필요합니다.
+						{:else}
+							켜면 주소를 아는 사람은 누구나 파일을 받을 수 있습니다. 블로그나 홈페이지의 이미지에 씁니다.
+						{/if}
+					</p>
+					<form
+						method="POST"
+						action="?/visibility"
+						class="mt-auto"
+						{@attach enhance(({ cancel }) => {
+							const text = bucket.public
+								? '공개 읽기를 끌까요? 이 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.'
+								: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 공개 읽기를 켤까요?`;
+							if (!confirm(text)) cancel();
+						})}
+					>
+						<input type="hidden" name="public" value={bucket.public ? 'off' : 'on'} />
+						<Button type="submit" variant="outline">{bucket.public ? '끄기' : '켜기'}</Button>
 					</form>
-				</AlertDialog.Content>
-			</AlertDialog.Root>
-		</section>
-	</div>
+				</section>
+			{/if}
+			<section class={['flex flex-col gap-4', card, bucket.storage === 'garage' && 'md:col-span-2']}>
+				<div class="flex items-center gap-3">
+					<span class={[tile, navy]}><Gauge class="size-5" /></span>
+					<h2 class="text-base font-bold">용량 제한</h2>
+				</div>
+				{#key `${id}:${bucket.quotas.maxSize}:${bucket.quotas.maxObjects}`}
+					<form method="POST" action="?/quotas" {@attach enhance(() => ({ update }) => update({ reset: false }))} class="grid gap-3">
+						<div class="grid gap-2">
+							<Label for="maxSize">최대 크기(GB)</Label>
+							<Input id="maxSize" name="maxSize" type="number" min="0" step="any" placeholder="제한 없음" value={bucket.quotas.maxSize ? bucket.quotas.maxSize / 1024 ** 3 : ''} />
+						</div>
+						<div class="grid gap-2">
+							<Label for="maxObjects">최대 파일 수</Label>
+							<Input id="maxObjects" name="maxObjects" type="number" min="0" step="1" placeholder="제한 없음" value={bucket.quotas.maxObjects ?? ''} />
+						</div>
+						<p class="text-xs text-muted-foreground">0이나 빈 값이면 제한이 없습니다.</p>
+						<Button type="submit" variant="outline" class="justify-self-start">저장</Button>
+					</form>
+				{/key}
+			</section>
+
+			<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5 md:col-span-2">
+				<div class="flex items-center gap-3">
+					<span class={[tile, 'bg-destructive/10 text-destructive']}><Trash2 class="size-5" /></span>
+					<h2 class="text-base font-bold">삭제</h2>
+				</div>
+				<p class="text-muted-foreground">비어 있는 버킷만 지울 수 있습니다. 파일은 파일 탭이나 S3 도구로 먼저 지우세요.</p>
+				<AlertDialog.Root onOpenChange={() => (confirmName = '')}>
+					<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', class: 'mt-auto self-start' })}>
+						<Trash2 />버킷 삭제
+					</AlertDialog.Trigger>
+					<AlertDialog.Content>
+						<form method="POST" action="?/delete" {@attach enhance()} class="grid gap-4">
+							<AlertDialog.Header>
+								<AlertDialog.Title>{bucket.name} 버킷을 삭제할까요?</AlertDialog.Title>
+								<AlertDialog.Description>
+									확인하려면 버킷 이름 <strong>{bucket.name}</strong>을 입력하세요.
+								</AlertDialog.Description>
+							</AlertDialog.Header>
+							<Input name="confirm" bind:value={confirmName} autocomplete="off" aria-label="버킷 이름 확인" />
+							{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+							<AlertDialog.Footer>
+								<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
+								<Button type="submit" variant="destructive" disabled={confirmName !== bucket.name}>삭제</Button>
+							</AlertDialog.Footer>
+						</form>
+					</AlertDialog.Content>
+				</AlertDialog.Root>
+			</section>
+		</Tabs.Content>
+	</Tabs.Root>
+	{/key}
 </PageBody>
 
 <Dialog.Root bind:open={adding}>

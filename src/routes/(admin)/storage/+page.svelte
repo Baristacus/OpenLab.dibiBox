@@ -74,7 +74,7 @@
 				method="POST"
 				action="?/disconnect"
 				{@attach enhance(({ cancel }) => {
-					if (!confirm('연결을 끊을까요? Garage의 버킷, 파일, 키는 그대로 남습니다.')) cancel();
+					if (!confirm('연결을 끊을까요? Garage의 버킷, 파일, 키는 남고, 파일 관리용 dibibox-files 키만 삭제합니다.')) cancel();
 				})}
 			>
 				<Button type="submit" size="sm" variant="outline"><Unplug />연결 끊기</Button>

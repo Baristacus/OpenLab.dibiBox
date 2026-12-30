@@ -33,7 +33,7 @@
 	let copied = $state(false);
 
 	async function copy(key: string) {
-		copied = await copyText(key);
+		copied = await copyText(key, '새 API 키');
 	}
 	let method = $state('oauth');
 	const command = $derived.by(() => {
@@ -79,7 +79,7 @@
 			variant="ghost"
 			aria-label="연결 명령 복사"
 			onclick={async () => {
-				if (await copyText(command)) copiedCommand = command;
+				if (await copyText(command, '연결 명령')) copiedCommand = command;
 			}}
 		>
 			{#if copiedCommand === command}<Check />{:else}<Copy />{/if}

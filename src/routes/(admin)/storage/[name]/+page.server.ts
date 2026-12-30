@@ -11,12 +11,20 @@ export const load = async ({ locals, params, url }) => {
 	try {
 		const bucket = await getBucket(locals.account!.id, await resolveBucket(locals.account!.id, params.name));
 		const connection =
-			bucket.storage === 'local' ? { s3_endpoint: url.origin, region: 'us-east-1' } : getConnection(locals.account!.id)!;
+			bucket.storage === 'local' ? { s3_endpoint: url.origin, region: 'dibibox' } : getConnection(locals.account!.id)!;
+		// Garage의 S3 주소에 접속하지 못해도 화면의 나머지는 보여 준다.
+		const stored = await listFiles(locals.account!.id, bucket.id).then(
+			(found) => ({ ...found, problem: '' }),
+			(cause) => {
+				if (!(cause instanceof AppError)) throw cause;
+				return { files: [], more: false, problem: cause.message };
+			}
+		);
 		return {
 			connection,
 			bucket,
 			publicBase: `${url.origin}/${locals.account!.name}/${bucket.name}/`,
-			stored: bucket.storage === 'local' ? listFiles(locals.account!.id, bucket.id) : null,
+			stored,
 			maxUpload: maxUpload()
 		};
 	} catch (cause) {

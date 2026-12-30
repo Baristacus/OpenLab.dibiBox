@@ -22,8 +22,8 @@ export const actions = {
 			return { connected: true };
 		});
 	},
-	disconnect: ({ locals }) => {
-		disconnect(locals.account!.id);
+	disconnect: async ({ locals }) => {
+		await disconnect(locals.account!.id);
 		return { disconnected: true };
 	},
 	create: async ({ request, locals }) => {

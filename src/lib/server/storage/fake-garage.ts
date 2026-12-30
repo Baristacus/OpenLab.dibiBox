@@ -90,3 +90,50 @@ export function fakeGarage(token: string, port = 0) {
 
 	return { url: `http://127.0.0.1:${server.port}`, buckets, keys, grants, stop: () => server.stop(true) };
 }
+
+/** 가짜 Garage의 S3 쪽. 서명은 확인하지 않고, 키에 버킷 권한이 있는지만 본다. */
+export function fakeGarageS3(admin: ReturnType<typeof fakeGarage>) {
+	const files = new Map<string, { body: Uint8Array<ArrayBuffer>; type: string }>();
+	const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+	const fail = (status: number, code: string) => new Response(`<Error><Code>${code}</Code></Error>`, { status, headers: { 'content-type': 'application/xml' } });
+
+	const server = Bun.serve({
+		port: 0,
+		hostname: '127.0.0.1',
+		async fetch(request) {
+			const url = new URL(request.url);
+			const [alias, ...rest] = url.pathname.slice(1).split('/').map(decodeURIComponent);
+			const bucket = [...admin.buckets.values()].find((b) => b.alias === alias);
+			const keyId = /Credential=([^/]+)/.exec(request.headers.get('authorization') ?? '')?.[1];
+			const grant = bucket && admin.grants.get(`${bucket.id}:${keyId}`);
+			if (!bucket || !grant || !admin.keys.has(keyId!)) return fail(403, 'AccessDenied');
+			const key = rest.join('/');
+			const at = `${bucket.id}/${key}`;
+			if (!key) {
+				const found = [...files].filter(([path]) => path.startsWith(`${bucket.id}/`)).sort();
+				const contents = found.map(
+					([path, file]) =>
+						`<Contents><Key>${escape(path.slice(bucket.id.length + 1))}</Key><Size>${file.body.length}</Size><LastModified>2026-01-02T03:04:05.000Z</LastModified></Contents>`
+				);
+				return new Response(`<?xml version="1.0"?><ListBucketResult><Name>${alias}</Name><IsTruncated>false</IsTruncated>${contents.join('')}</ListBucketResult>`, {
+					headers: { 'content-type': 'application/xml' }
+				});
+			}
+			if (request.method === 'PUT') {
+				files.set(at, { body: new Uint8Array(await request.arrayBuffer()), type: request.headers.get('content-type') ?? '' });
+				return new Response(null, { headers: { etag: '"etag"' } });
+			}
+			if (request.method === 'DELETE') {
+				files.delete(at);
+				return new Response(null, { status: 204 });
+			}
+			const file = files.get(at);
+			if (!file) return fail(404, 'NoSuchKey');
+			return new Response(request.method === 'HEAD' ? null : file.body, {
+				headers: { 'content-type': file.type, 'content-length': String(file.body.length), 'last-modified': new Date().toUTCString(), etag: '"etag"' }
+			});
+		}
+	});
+
+	return { url: `http://127.0.0.1:${server.port}`, files, stop: () => server.stop(true) };
+}

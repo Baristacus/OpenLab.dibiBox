@@ -40,8 +40,8 @@
 		] as const
 	);
 	let copied = $state('');
-	async function copy(url: string) {
-		if (!(await copyText(url))) return;
+	async function copy(url: string, what: string) {
+		if (!(await copyText(url, what))) return;
 		copied = url;
 		setTimeout(() => (copied = ''), 1500);
 	}
@@ -85,7 +85,7 @@
 				<li class="flex items-center gap-2 rounded-lg bg-muted py-1 pr-1 pl-2">
 					<span class="w-10 shrink-0 text-xs font-bold text-muted-foreground">{kind}</span>
 					<code class="min-w-0 grow truncate text-xs" title={url}>{url}</code>
-					<Button size="icon-sm" variant="ghost" aria-label="{kind} 주소 복사" onclick={() => copy(url)}>
+					<Button size="icon-sm" variant="ghost" aria-label="{kind} 주소 복사" onclick={() => copy(url, `${kind} 주소`)}>
 						{#if copied === url}<Check class="text-brand-orange" />{:else}<Copy />{/if}
 					</Button>
 				</li>

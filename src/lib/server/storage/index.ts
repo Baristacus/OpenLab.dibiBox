@@ -14,6 +14,17 @@ export interface Connection {
 /** dibiBox가 만든 키의 이름표. 이 이름이 아닌 키는 Garage에서 지우지 않는다. */
 const PREFIX = 'dibibox:';
 
+/**
+ * 화면에서 Garage 버킷의 파일을 다룰 때 쓰는 키의 이름. 연결마다 하나를 만들어 두고 연결을 끊으면 지운다.
+ * PREFIX로 시작하지 않아, 버킷이나 키를 지울 때 함께 지워지지 않는다.
+ */
+export const FILE_KEY_NAME = 'dibibox-files';
+
+interface FileKey {
+	accessKeyId: string;
+	secretAccessKey: string;
+}
+
 const invalid = (message: string) => new AppError(400, 'INVALID_REQUEST', message);
 
 function address(value: string, label: string) {
@@ -25,8 +36,44 @@ function address(value: string, label: string) {
 
 const row = (accountId: string) =>
 	systemDb().query('SELECT * FROM storage_connections WHERE account_id = $accountId').get({ accountId }) as
-		| (Connection & { admin_token: string })
+		| (Connection & { admin_token: string; file_key: string | null })
 		| null;
+
+const fileKeyOf = (accountId: string): FileKey | null => {
+	const sealed = row(accountId)?.file_key;
+	return sealed ? (JSON.parse(unseal(sealed)) as FileKey) : null;
+};
+
+/** 파일 관리용 키를 Garage에서 지운다. 접속하지 못하면 남는다. */
+async function dropFileKey(accountId: string) {
+	const key = fileKeyOf(accountId);
+	if (key) await client(accountId, 3000).deleteKey(key.accessKeyId).catch(() => {});
+}
+
+/** 이 버킷을 읽고 쓸 수 있는 파일 관리용 키를 돌려준다. 없으면 만들고 권한을 준다. */
+export async function fileKey(accountId: string, bucketId: string): Promise<FileKey> {
+	const api = client(accountId);
+	const info = await api.bucket(bucketId);
+	const stored = fileKeyOf(accountId);
+	if (stored) {
+		const granted = info.keys.find((k) => k.accessKeyId === stored.accessKeyId)?.permissions;
+		if (granted?.read && granted.write) return stored;
+		try {
+			await api.allow(bucketId, stored.accessKeyId, { read: true, write: true, owner: false });
+			return stored;
+		} catch (error) {
+			// Garage에서 키를 지웠으면 새로 만든다. 접속 문제면 그대로 알린다.
+			if (!(error instanceof AppError) || error.code !== 'STORAGE_ERROR') throw error;
+		}
+	}
+	const created = await api.createKey(FILE_KEY_NAME);
+	const key = { accessKeyId: created.accessKeyId, secretAccessKey: created.secretAccessKey ?? '' };
+	await api.allow(bucketId, key.accessKeyId, { read: true, write: true, owner: false });
+	systemDb()
+		.query('UPDATE storage_connections SET file_key = $key WHERE account_id = $accountId')
+		.run({ accountId, key: seal(JSON.stringify(key)) });
+	return key;
+}
 
 /** 화면에 보여 줄 연결 정보. 관리 토큰은 내보내지 않는다. */
 export function getConnection(accountId: string): Connection | null {
@@ -51,16 +98,21 @@ export async function connect(accountId: string, input: { s3Endpoint: string; re
 	// 저장하기 전에 실제로 접속되는지 확인한다.
 	const buckets = await garage(adminUrl, token).listBuckets();
 	if (!Array.isArray(buckets)) throw new AppError(502, 'STORAGE_ERROR', 'Garage v2 관리 API가 아닙니다.');
+	// 다른 Garage로 바꾸면 앞의 파일 관리용 키는 지우고 잊는다.
+	const previous = row(accountId);
+	const sameServer = previous?.admin_url === adminUrl;
+	if (previous && !sameServer) await dropFileKey(accountId);
 	systemDb()
 		.query(
-			`INSERT OR REPLACE INTO storage_connections (account_id, s3_endpoint, region, admin_url, admin_token, created_at)
-			 VALUES ($accountId, $s3Endpoint, $region, $adminUrl, $token, $now)`
+			`INSERT OR REPLACE INTO storage_connections (account_id, s3_endpoint, region, admin_url, admin_token, created_at, file_key)
+			 VALUES ($accountId, $s3Endpoint, $region, $adminUrl, $token, $now, $fileKey)`
 		)
-		.run({ accountId, s3Endpoint, region, adminUrl, token: seal(token), now: Date.now() });
+		.run({ accountId, s3Endpoint, region, adminUrl, token: seal(token), now: Date.now(), fileKey: sameServer ? previous!.file_key : null });
 }
 
-/** dibiBox의 연결 정보만 지운다. Garage의 버킷과 키는 그대로 둔다. */
-export function disconnect(accountId: string) {
+/** dibiBox의 연결 정보와 파일 관리용 키를 지운다. Garage의 버킷과 다른 키는 그대로 둔다. */
+export async function disconnect(accountId: string) {
+	if (row(accountId)) await dropFileKey(accountId);
 	systemDb().query('DELETE FROM storage_connections WHERE account_id = $accountId').run({ accountId });
 }
 
@@ -83,7 +135,7 @@ export async function resolveBucket(accountId: string, ref: string) {
 	return found.id;
 }
 
-/** 사이드바에 쓴다. Garage가 느려도 화면이 기다리지 않게 짧게 끊는다. */
+/** 사이드바에 쓴다. dibiBox 버킷은 만든 순서, 그 아래 Garage 버킷은 이름 순서다. Garage가 느려도 화면이 기다리지 않게 짧게 끊는다. */
 export async function bucketNames(accountId: string) {
 	const own = local.names(accountId).map((b) => ({ ...b, ref: b.name, local: true }));
 	const taken = new Set(own.map((b) => b.name));
@@ -98,11 +150,11 @@ export async function bucketNames(accountId: string) {
 			// 접속하지 못해도 로컬 버킷은 보여 준다.
 		}
 	}
-	return [...own, ...remote].sort((a, b) => a.name.localeCompare(b.name));
+	return [...own, ...remote.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
-function view(info: BucketInfo) {
-	const allowed = info.keys.filter((k) => k.permissions.read || k.permissions.write || k.permissions.owner);
+function view(info: BucketInfo, hidden?: string) {
+	const allowed = info.keys.filter((k) => k.accessKeyId !== hidden && (k.permissions.read || k.permissions.write || k.permissions.owner));
 	return {
 		storage: 'garage' as 'local' | 'garage',
 		id: info.id,
@@ -134,7 +186,8 @@ export async function listBuckets(accountId: string) {
 		try {
 			const api = client(accountId);
 			const list = await api.listBuckets();
-			buckets.push(...(await Promise.all(list.map(async (b) => view(await api.bucket(b.id))))));
+			const hidden = fileKeyOf(accountId)?.accessKeyId;
+			buckets.push(...(await Promise.all(list.map(async (b) => view(await api.bucket(b.id), hidden)))));
 		} catch (error) {
 			if (!(error instanceof AppError)) throw error;
 			problem = error.message;
@@ -144,7 +197,7 @@ export async function listBuckets(accountId: string) {
 }
 
 export const getBucket = async (accountId: string, id: string): Promise<Bucket> =>
-	local.findBucket(accountId, id) ? local.getBucket(accountId, id) : view(await client(accountId).bucket(id));
+	local.findBucket(accountId, id) ? local.getBucket(accountId, id) : view(await client(accountId).bucket(id), fileKeyOf(accountId)?.accessKeyId);
 
 /** 새 버킷의 용량 제한. 쓰기 키 하나로 디스크를 모두 채우지 못하게 한다. */
 export const DEFAULT_MAX_SIZE = 1024 ** 3;

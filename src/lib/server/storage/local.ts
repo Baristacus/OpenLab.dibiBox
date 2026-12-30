@@ -62,7 +62,7 @@ function owned(accountId: string, id: string) {
 }
 
 export const names = (accountId: string) =>
-	systemDb().query('SELECT id, name FROM local_buckets WHERE account_id = $accountId').all({ accountId }) as { id: string; name: string }[];
+	systemDb().query('SELECT id, name FROM local_buckets WHERE account_id = $accountId ORDER BY created_at, id').all({ accountId }) as { id: string; name: string }[];
 
 const usage = (bucketId: string) =>
 	systemDb().query('SELECT count(*) AS objects, coalesce(sum(size), 0) AS bytes FROM local_objects WHERE bucket_id = $bucketId').get({ bucketId }) as {

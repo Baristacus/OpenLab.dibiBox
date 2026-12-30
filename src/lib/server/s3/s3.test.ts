@@ -25,7 +25,7 @@ let bucketId = '';
 let rw: { accessKeyId: string; secretAccessKey: string };
 let ro: typeof rw;
 
-const client = (key = rw, bucket = 'photos') => new Bun.S3Client({ ...key, bucket, endpoint: origin, region: 'us-east-1' });
+const client = (key = rw, bucket = 'photos') => new Bun.S3Client({ ...key, bucket, endpoint: origin, region: 'dibibox' });
 const files = () => readdirSync(join(dir, '_files', bucketId));
 
 beforeAll(async () => {
@@ -244,12 +244,13 @@ test('widening bucket names keeps existing buckets, keys and files', () => {
 	const db = new Database(':memory:', { strict: true });
 	db.run('PRAGMA foreign_keys = OFF');
 	const apply = (step: (typeof MIGRATIONS)[number]) => (typeof step === 'string' ? db.run(step) : step(db));
-	MIGRATIONS.slice(0, -1).forEach(apply);
+	const widening = MIGRATIONS.findIndex((step) => typeof step === 'string' && step.includes('local_buckets_new'));
+	MIGRATIONS.slice(0, widening).forEach(apply);
 	db.run("INSERT INTO accounts VALUES ('1', 'a', 'x', 0), ('2', 'b', 'x', 0)");
 	db.run("INSERT INTO local_buckets VALUES ('k', '1', 'photos', 10, NULL, 5, 1)");
 	db.run("INSERT INTO local_keys VALUES ('key', 'k', 'app', 's', 1, 0)");
 	db.run("INSERT INTO local_objects VALUES ('k', 'a.txt', 'f', 1, 'e', '{}', 0)");
-	apply(MIGRATIONS.at(-1)!);
+	apply(MIGRATIONS[widening]);
 	db.run('PRAGMA foreign_keys = ON');
 	expect(db.query('SELECT * FROM local_buckets').get()).toMatchObject({ id: 'k', name: 'photos', max_size: 10, created_at: 5, public: 1 });
 	expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
@@ -281,12 +282,21 @@ test('one file is limited to the upload size, and files can be handled from the 
 		const key = await uploadFile('1', id, ' 사진//2026/'.trim(), new File(['<b>x</b>'], '표지.html'.normalize('NFD'), { type: 'text/html' }));
 		expect(key).toBe('사진/2026/표지.html');
 		await expect(uploadFile('1', id, '../x', new File(['x'], 'a.txt'))).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
-		expect(listFiles('1', id).files.map((f) => f.key)).toEqual([key]);
-		expect(await Bun.file(openFile('1', id, key).path).text()).toBe('<b>x</b>');
-		expect(() => listFiles('2', id)).toThrow();
+		expect((await listFiles('1', id)).files.map((f) => f.key)).toEqual([key]);
+		expect(await new Response((await openFile('1', id, key)).body).text()).toBe('<b>x</b>');
+		await expect(listFiles('2', id)).rejects.toMatchObject({ code: 'BUCKET_NOT_FOUND' });
 		await removeFile('1', id, key);
-		expect(listFiles('1', id).files).toEqual([]);
+		expect((await listFiles('1', id)).files).toEqual([]);
 	} finally {
 		delete process.env.DIBIBOX_MAX_UPLOAD_MB;
 	}
+});
+
+test('the sidebar lists dibiBox buckets in the order they were made', async () => {
+	for (const name of ['zulu', 'alpha']) {
+		await storage.createBucket('1', name);
+		await Bun.sleep(2);
+	}
+	const names = (await storage.bucketNames('1')).map((b) => b.name);
+	expect(names.indexOf('zulu')).toBeLessThan(names.indexOf('alpha'));
 });

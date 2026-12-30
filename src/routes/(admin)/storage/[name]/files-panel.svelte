@@ -8,7 +8,7 @@
 
 	let { bucket, stored, publicBase, maxUpload, form }: {
 		bucket: { name: string; storage: 'local' | 'garage'; public: boolean };
-		stored: { files: { key: string; size: number; modified: number }[]; more: boolean } | null;
+		stored: { files: { key: string; size: number; modified: number }[]; more: boolean; problem: string };
 		publicBase: string;
 		maxUpload: number;
 		form: Record<string, any> | null;
@@ -34,7 +34,7 @@
 	}
 
 	async function copy(key: string) {
-		if (!(await copyText(addressOf(key)))) return;
+		if (!(await copyText(addressOf(key), '공개 주소'))) return;
 		copied = key;
 		setTimeout(() => (copied = ''), 1500);
 	}
@@ -42,13 +42,15 @@
 
 <section class="flex shrink-0 flex-col gap-3">
 	<h2 class="flex items-center gap-2 text-base font-bold">
-		<FileUp class="size-4" />{stored ? '파일' : '연결 점검'}
-		{#if stored}
+		<FileUp class="size-4" />파일
+		{#if !stored.problem}
 			<span class="text-xs font-normal text-muted-foreground">{stored.files.length}{stored.more ? '+' : ''}개</span>
 		{/if}
 	</h2>
 
-	{#if stored}
+	{#if stored.problem}
+		<p class="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 text-destructive" role="alert">{stored.problem}</p>
+	{:else}
 		<form
 			method="POST"
 			action="?/upload"
@@ -115,13 +117,19 @@
 				{/each}
 			</ul>
 			{#if stored.more}<p class="text-xs text-muted-foreground">이름 순서로 100개까지 보입니다.</p>{/if}
-			{#if !bucket.public}
-				<p class="text-xs text-muted-foreground">비공개 버킷입니다. 외부 접속을 확인하려면 아래에서 공개 읽기를 켜세요.</p>
+			{#if bucket.storage === 'local' && !bucket.public}
+				<p class="text-xs text-muted-foreground">비공개 버킷입니다. 외부 접속을 확인하려면 '설정과 삭제' 탭에서 공개 읽기를 켜세요.</p>
 			{/if}
 		{:else}
 			<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">파일이 없습니다.</p>
 		{/if}
-	{:else}
+	{/if}
+
+	{#if bucket.storage === 'garage'}
+		<p class="text-xs text-muted-foreground">
+			파일을 다루려고 Garage에 <code>dibibox-files</code> 키를 만들어 씁니다. 저장소 연결을 끊으면 삭제합니다.
+		</p>
+		<h2 class="mt-3 flex items-center gap-2 text-base font-bold"><Stethoscope class="size-4" />연결 점검</h2>
 		<div class="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">
 			<form
 				method="POST"
