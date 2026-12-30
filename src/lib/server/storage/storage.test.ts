@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { systemDb } from '../db/system.ts';
+import { closeSystemDb, systemDb } from '../db/system.ts';
 import { fakeGarage, fakeGarageS3 } from './fake-garage.ts';
 import { listFiles, openFile, removeFile, takenNames, uploadFile } from './files.ts';
 import * as storage from './index.ts';
@@ -19,6 +19,7 @@ beforeAll(() => {
 afterAll(() => {
 	fake.stop();
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -32,7 +33,8 @@ describe('storage', () => {
 		expect(storage.getConnection('1')).toMatchObject({ s3_endpoint: 'http://127.0.0.1:3900', region: 'garage', admin_url: fake.url });
 		expect(storage.getConnection('1')).not.toHaveProperty('admin_token');
 		expect(JSON.stringify(systemDb().query('SELECT * FROM storage_connections').all())).not.toContain(input.adminToken);
-		expect(statSync(join(dir, 'secret.key')).mode & 0o777).toBe(0o600);
+		// 윈도우에는 POSIX 파일 권한이 없다.
+		if (process.platform !== 'win32') expect(statSync(join(dir, 'secret.key')).mode & 0o777).toBe(0o600);
 	});
 
 	test('buckets, quotas and keys', async () => {

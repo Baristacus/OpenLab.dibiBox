@@ -4,7 +4,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MIGRATIONS, systemDb } from '../db/system.ts';
+import { closeSystemDb, MIGRATIONS, systemDb } from '../db/system.ts';
 import * as storage from '../storage/index.ts';
 import { listFiles, openFile, removeFile, uploadFile } from '../storage/files.ts';
 import * as local from '../storage/local.ts';
@@ -38,6 +38,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await server.stop(true);
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

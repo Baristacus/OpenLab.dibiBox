@@ -121,12 +121,16 @@ function newName(label = '') {
 export const onlyFileChanged = (code: number, problem: string) =>
 	code === 1 && problem.trim() !== '' && problem.trim().split('\n').every((line) => line.endsWith(': file changed as we read it'));
 
+// 윈도우에서는 PATH에 있는 다른 tar(Git의 GNU tar 등)가 'C:'를 원격 호스트로 읽으므로 시스템의 것을 지정한다.
+export const TAR = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+
 async function tar(args: string[], creating = false) {
 	// macOS의 tar가 확장 속성을 별도 파일(._*)로 넣지 않게 한다.
-	const child = Bun.spawn(['tar', ...args], { env: { ...process.env, COPYFILE_DISABLE: '1', LC_ALL: 'C' }, stdout: 'pipe', stderr: 'pipe' });
+	const child = Bun.spawn([TAR, ...args], { env: { ...process.env, COPYFILE_DISABLE: '1', LC_ALL: 'C' }, stdout: 'pipe', stderr: 'pipe' });
 	const [out, problem, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 	if (code !== 0 && !(creating && onlyFileChanged(code, problem))) throw new Error(`tar ${code}: ${problem.slice(0, 500)}`);
-	return out.split('\n').filter(Boolean);
+	// 윈도우의 tar는 목록을 CRLF로 낸다.
+	return out.split(/\r?\n/).filter(Boolean);
 }
 
 /** 데이터베이스를 쓰는 중이어도 한 시점의 내용을 새 파일로 복사한다. */

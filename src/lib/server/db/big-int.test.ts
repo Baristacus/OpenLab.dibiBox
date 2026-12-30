@@ -6,6 +6,7 @@ import { checkSql } from '../guard/index.ts';
 import { createDatabase } from './databases.ts';
 import { exec, query, schema } from './engine.ts';
 import { createFirstAccount } from '../auth/index.ts';
+import { closeSystemDb } from './system.ts';
 
 let dir: string;
 let previous: string | undefined;
@@ -17,6 +18,7 @@ beforeAll(() => {
 afterAll(() => {
 	if (previous === undefined) delete process.env.DIBIBOX_DATA_DIR;
 	else process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

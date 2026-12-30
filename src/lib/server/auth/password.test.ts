@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { systemDb } from '../db/system.ts';
+import { closeSystemDb, systemDb } from '../db/system.ts';
 import { changePassword, createFirstAccount, verifyLogin, type Account } from './index.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-password-'));
@@ -16,6 +16,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

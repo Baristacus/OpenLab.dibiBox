@@ -7,7 +7,7 @@ import { createFirstAccount } from './auth/index.ts';
 import { createBackup } from './backup.ts';
 import { benchHistory, benchStatus, clearBenchmarks, conditionHistory, startBenchmark, startCondition } from './bench.ts';
 import { listDatabases } from './db/databases.ts';
-import { systemDb } from './db/system.ts';
+import { closeSystemDb, systemDb } from './db/system.ts';
 
 let dir: string;
 let previous: string | undefined;
@@ -19,6 +19,7 @@ beforeAll(() => {
 afterAll(() => {
 	if (previous === undefined) delete process.env.DIBIBOX_DATA_DIR;
 	else process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

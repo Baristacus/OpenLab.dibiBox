@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDatabase, deleteDatabase, type DbRecord } from './databases.ts';
 import { batch, exec, query } from './engine.ts';
-import { systemDb } from './system.ts';
+import { closeSystemDb, systemDb } from './system.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-runner-'));
 const previous = { dir: process.env.DIBIBOX_DATA_DIR, timeout: process.env.DIBIBOX_QUERY_TIMEOUT_MS };
@@ -25,6 +25,7 @@ afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous.dir;
 	if (previous.timeout === undefined) delete process.env.DIBIBOX_QUERY_TIMEOUT_MS;
 	else process.env.DIBIBOX_QUERY_TIMEOUT_MS = previous.timeout;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

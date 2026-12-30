@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handle } from '../../hooks.server.ts';
 import { createFirstAccount, endSession, startSession, verifyLogin, type Account } from './auth/index.ts';
+import { closeSystemDb } from './db/system.ts';
 
 let dir: string;
 let previous: string | undefined;
@@ -18,6 +19,7 @@ beforeAll(async () => {
 afterAll(() => {
 	if (previous === undefined) delete process.env.DIBIBOX_DATA_DIR;
 	else process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

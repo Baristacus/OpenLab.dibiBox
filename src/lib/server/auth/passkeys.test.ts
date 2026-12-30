@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { systemDb } from '../db/system.ts';
+import { closeSystemDb, systemDb } from '../db/system.ts';
 import {
 	listPasskeys,
 	loginOptions,
@@ -25,6 +25,7 @@ beforeAll(() => {
 });
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

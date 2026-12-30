@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from '../src/lib/server/api/app.ts';
 import { createDatabase } from '../src/lib/server/db/databases.ts';
-import { systemDb } from '../src/lib/server/db/system.ts';
+import { closeSystemDb, systemDb } from '../src/lib/server/db/system.ts';
 import { issueKey } from '../src/lib/server/keys/index.ts';
 import { createClient, toNamed, type Client } from './dibibox.ts';
 import { drizzleDibiBox } from './drizzle.ts';
@@ -35,6 +35,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -103,7 +104,9 @@ describe('prisma adapter', () => {
 		expect(result.columnNames).toEqual(['id', 'email', 'at']);
 		expect(result.columnTypes).toEqual([128, 7, 10]);
 		expect(result.rows).toEqual([[1, 'a@example.com', '1970-01-01T00:00:00.000+00:00']]);
-		await expect(db.queryRaw(run('INSERT INTO u (email) VALUES (?) RETURNING id', ['a@example.com']))).rejects.toMatchObject({
+		// 윈도우의 bun test는 expect().rejects 안에서 SQL 실행 프로세스의 응답을 받지 못해, 오류를 먼저 받는다.
+		const duplicate = await db.queryRaw(run('INSERT INTO u (email) VALUES (?) RETURNING id', ['a@example.com'])).catch((error) => error);
+		expect(duplicate).toMatchObject({
 			cause: { kind: 'UniqueConstraintViolation', constraint: { fields: ['email'] } }
 		});
 	});

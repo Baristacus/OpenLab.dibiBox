@@ -6,7 +6,7 @@ import { app } from './app.ts';
 import { databaseSpec, docsPage } from './spec.ts';
 import { schema } from '../db/engine.ts';
 import { skillFile } from '../mcp/guide.ts';
-import { systemDb } from '../db/system.ts';
+import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, restoreDatabase } from '../db/databases.ts';
 import { issueKey, listKeys, reissueKey } from '../keys/index.ts';
 
@@ -25,7 +25,10 @@ beforeAll(() => {
 	rw = issueKey(main.id, 'write', 'rw');
 	other = issueKey(second.id, 'other', 'rw');
 });
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => {
+	closeSystemDb();
+	rmSync(dir, { recursive: true, force: true });
+});
 
 async function call(path: string, key: string, body?: unknown, headers: Record<string, string> = {}) {
 	const response = await app.handle(

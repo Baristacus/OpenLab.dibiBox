@@ -104,9 +104,11 @@ export async function deleteDatabase(accountId: string, name: string) {
 /** 데이터베이스를 썼거나 읽은 뒤 크기와 마지막 사용 시각을 남긴다. */
 export function touchDatabase(record: DbRecord) {
 	const path = filePath(record);
-	// SQL을 기다리는 사이에 지워졌을 수 있다.
-	if (!existsSync(path)) return;
-	const size = statSync(path).size + (existsSync(path + '-wal') ? statSync(path + '-wal').size : 0);
+	// SQL을 기다리는 사이에 지워졌을 수 있다. 보조 파일(-wal)은 다른 실행기가 닫으면서 언제든 없어지므로,
+	// 있는지 확인한 뒤 읽지 않고 한 번에 읽는다.
+	const file = statSync(path, { throwIfNoEntry: false });
+	if (!file) return;
+	const size = file.size + (statSync(path + '-wal', { throwIfNoEntry: false })?.size ?? 0);
 	systemDb()
 		.query('UPDATE databases SET size_bytes = $size, last_used_at = $now WHERE id = $id')
 		.run({ size, now: Date.now(), id: record.id });

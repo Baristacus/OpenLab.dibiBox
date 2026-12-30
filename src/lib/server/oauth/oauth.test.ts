@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from '../api/app.ts';
 import { createDatabase } from '../db/databases.ts';
-import { systemDb } from '../db/system.ts';
+import { closeSystemDb, systemDb } from '../db/system.ts';
 import { isCrossSiteForm } from '../origin.ts';
 import { readAuthorization } from './authorize.ts';
 import { getClient, isAllowedRedirect, isPublicAddress, matchesRedirect } from './clients.ts';
@@ -34,6 +34,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 

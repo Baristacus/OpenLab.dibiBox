@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { allowDownload, backupPath, createBackup, deleteBackup, isRestoring, listBackups, onlyFileChanged, restoreBackup, takeDownload, uploadBackup } from './backup.ts';
+import { allowDownload, backupPath, createBackup, deleteBackup, isRestoring, listBackups, onlyFileChanged, restoreBackup, takeDownload, TAR, uploadBackup } from './backup.ts';
 import { createDatabase, listDatabases } from './db/databases.ts';
 import { exec, query } from './db/engine.ts';
-import { systemDb } from './db/system.ts';
+import { closeSystemDb, systemDb } from './db/system.ts';
 import { authenticate, issueKey, listKeys, revokeKey } from './keys/index.ts';
 import { openFile, removeFile, uploadFile } from './storage/files.ts';
 import * as storage from './storage/index.ts';
@@ -23,6 +23,7 @@ beforeAll(() => {
 });
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 
@@ -79,15 +80,17 @@ test('uploads are checked, and a broken backup changes nothing', async () => {
 	// 링크가 든 압축 파일은 받지 않는다.
 	const evil = mkdtempSync(join(tmpdir(), 'dibibox-evil-'));
 	writeFileSync(join(evil, 'manifest.json'), '{}');
-	Bun.spawnSync(['ln', '-s', '/etc/hosts', join(evil, 'system.db')]);
-	Bun.spawnSync(['tar', '-czf', join(evil, 'out.tar.gz'), '-C', evil, 'manifest.json', 'system.db']);
+	// 윈도우는 권한 없이 심볼릭 링크를 만들 수 없어 하드 링크로 확인한다.
+	if (process.platform === 'win32') linkSync(join(evil, 'manifest.json'), join(evil, 'system.db'));
+	else symlinkSync('/etc/hosts', join(evil, 'system.db'));
+	Bun.spawnSync([TAR, '-czf', join(evil, 'out.tar.gz'), '-C', evil, 'manifest.json', 'system.db']);
 	await expect(uploadBackup(new File([Bun.file(join(evil, 'out.tar.gz'))], 'x.tar.gz'))).rejects.toMatchObject({ code: 'INVALID_BACKUP' });
 
 	// 폴더에 직접 넣은 손상된 백업으로 복구하면 지금 데이터는 그대로다.
 	rmSync(join(evil, 'system.db'));
 	writeFileSync(join(evil, 'system.db'), 'garbage');
 	writeFileSync(join(evil, 'manifest.json'), JSON.stringify({ app: 'dibibox', format: 1 }));
-	Bun.spawnSync(['tar', '-czf', join(dir, 'backups', 'broken.tar.gz'), '-C', evil, 'manifest.json', 'system.db']);
+	Bun.spawnSync([TAR, '-czf', join(dir, 'backups', 'broken.tar.gz'), '-C', evil, 'manifest.json', 'system.db']);
 	const total = listBackups().length;
 	await expect(restoreBackup('broken.tar.gz')).rejects.toMatchObject({ code: 'INVALID_BACKUP' });
 	expect(await count('main')).toBe(2);
@@ -103,12 +106,12 @@ test('nothing written during a restore is silently lost, and planted sessions ar
 	// 세션을 심은 백업
 	const stage = mkdtempSync(join(tmpdir(), 'dibibox-crafted-'));
 	const source = backupPath((await createBackup()));
-	await Bun.spawn(['tar', '-xzf', source, '-C', stage]).exited;
+	await Bun.spawn([TAR, '-xzf', source, '-C', stage]).exited;
 	const db = new Database(join(stage, 'system.db'));
 	db.run("INSERT INTO sessions VALUES ('planted', '1', 9999999999999)");
 	db.close();
 	const crafted = `${stage}.tar.gz`;
-	await Bun.spawn(['tar', '-czf', crafted, '-C', stage, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } }).exited;
+	await Bun.spawn([TAR, '-czf', crafted, '-C', stage, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } }).exited;
 	const uploaded = await uploadBackup(new File([await Bun.file(crafted).arrayBuffer()], 'c.tar.gz'));
 	rmSync(stage, { recursive: true, force: true });
 	rmSync(crafted);
@@ -119,7 +122,8 @@ test('nothing written during a restore is silently lost, and planted sessions ar
 	expect(isRestoring()).toBe(true);
 	await restoring;
 	expect(systemDb().query('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
-	expect(statSync(join(dir, 'system.db')).mode & 0o777).toBe(0o600);
+	// 윈도우에는 POSIX 파일 권한이 없다.
+	if (process.platform !== 'win32') expect(statSync(join(dir, 'system.db')).mode & 0o777).toBe(0o600);
 });
 
 test('a download ticket works once, and only for its own backup', () => {

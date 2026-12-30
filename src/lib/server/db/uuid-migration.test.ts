@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { authenticate, hashToken, listKeys } from '../keys/index.ts';
 import { authenticateToken, listGrants } from '../oauth/index.ts';
-import { MIGRATIONS, systemDb } from './system.ts';
+import { closeSystemDb, MIGRATIONS, systemDb } from './system.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-uuid-'));
 const previous = process.env.DIBIBOX_DATA_DIR;
 afterAll(() => {
 	process.env.DIBIBOX_DATA_DIR = previous;
+	closeSystemDb();
 	rmSync(dir, { recursive: true, force: true });
 });
 
