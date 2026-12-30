@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { backupPath, createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from './backup.ts';
+import { allowDownload, backupPath, createBackup, deleteBackup, isRestoring, listBackups, restoreBackup, takeDownload, uploadBackup } from './backup.ts';
 import { createDatabase, listDatabases } from './db/databases.ts';
 import { exec, query } from './db/engine.ts';
 import { systemDb } from './db/system.ts';
@@ -95,4 +96,37 @@ test('uploads are checked, and a broken backup changes nothing', async () => {
 	expect(() => backupPath('../system.db')).toThrow('백업 파일이 없습니다.');
 	deleteBackup('broken.tar.gz');
 	expect(listBackups().map((b) => b.name)).not.toContain('broken.tar.gz');
+});
+
+test('nothing written during a restore is silently lost, and planted sessions are dropped', async () => {
+	// 세션을 심은 백업
+	const stage = mkdtempSync(join(tmpdir(), 'dibibox-crafted-'));
+	const source = backupPath((await createBackup()));
+	await Bun.spawn(['tar', '-xzf', source, '-C', stage]).exited;
+	const db = new Database(join(stage, 'system.db'));
+	db.run("INSERT INTO sessions VALUES ('planted', '1', 9999999999999)");
+	db.close();
+	const crafted = `${stage}.tar.gz`;
+	await Bun.spawn(['tar', '-czf', crafted, '-C', stage, '.'], { env: { ...process.env, COPYFILE_DISABLE: '1' } }).exited;
+	const uploaded = await uploadBackup(new File([await Bun.file(crafted).arrayBuffer()], 'c.tar.gz'));
+	rmSync(stage, { recursive: true, force: true });
+	rmSync(crafted);
+
+	const restoring = restoreBackup(uploaded);
+	// 직전 백업을 압축하기 시작할 때는 이미 요청을 받지 않아야 한다.
+	while (!readdirSync(dir).some((n) => n.startsWith('.backup-') && n.endsWith('.tar.gz'))) await Bun.sleep(0);
+	expect(isRestoring()).toBe(true);
+	await restoring;
+	expect(systemDb().query('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+	expect(statSync(join(dir, 'system.db')).mode & 0o777).toBe(0o600);
+});
+
+test('a download ticket works once, and only for its own backup', () => {
+	const [{ name }, other] = listBackups();
+	const ticket = allowDownload(name);
+	expect(takeDownload(other.name, ticket)).toBe(false);
+	expect(takeDownload(name, 'guess')).toBe(false);
+	expect(takeDownload(name, ticket)).toBe(true);
+	expect(takeDownload(name, ticket)).toBe(false);
+	expect(() => allowDownload('../secret.key')).toThrow('백업 파일이 없습니다');
 });

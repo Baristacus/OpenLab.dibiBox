@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { changePassword, startSession, verifyLogin } from '#lib/server/auth/index.ts';
 import { listPasskeys, removePasskey, supportsPasskey } from '#lib/server/auth/passkeys.ts';
-import { createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from '#lib/server/backup.ts';
+import { allowDownload, createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from '#lib/server/backup.ts';
 import { bodyLimit } from '#lib/server/limit.ts';
 
 export const load = ({ locals, url }) => ({
@@ -51,6 +51,15 @@ export const actions = {
 			deleteBackup(name);
 			return { deleted: name };
 		});
+	},
+	download: async ({ request, locals, getClientAddress }) => {
+		const data = await request.formData();
+		const name = String(data.get('name') ?? '');
+		const result = await attempt(async () => {
+			await verifyLogin(locals.account!.name, String(data.get('password') ?? ''), getClientAddress());
+			return { download: `/settings/backups/${encodeURIComponent(name)}?ticket=${allowDownload(name)}` };
+		});
+		return 'data' in result ? fail(result.status, { downloadMessage: result.data.message }) : result;
 	},
 	restore: async ({ request, locals, getClientAddress }) => {
 		const data = await request.formData();

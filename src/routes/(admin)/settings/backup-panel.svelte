@@ -16,6 +16,13 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	/** 복구하려고 고른 백업 이름 */
 	let restoring = $state('');
+	/** 내려받으려고 고른 백업 이름 */
+	let downloading = $state('');
+	let downloadMessage = $state('');
+	function closeDownload() {
+		downloading = '';
+		downloadMessage = '';
+	}
 	let items = $state<UploadItem[]>([]);
 </script>
 
@@ -50,9 +57,7 @@
 							<Table.Cell class="text-muted-foreground">{formatTime(backup.created)}</Table.Cell>
 							<Table.Cell class="pr-4">
 								<div class="flex justify-end gap-2">
-									<Button size="sm" variant="outline" href="/settings/backups/{backup.name}" download data-sveltekit-reload>
-										<Download />내려받기
-									</Button>
+									<Button size="sm" variant="outline" onclick={() => (downloading = backup.name)}><Download />내려받기</Button>
 									<Button size="sm" variant="outline" onclick={() => (restoring = backup.name)}>복구</Button>
 									<form
 										method="POST"
@@ -129,6 +134,39 @@
 			{#if form && 'backupMessage' in form}<p class="text-destructive" role="alert">{form.backupMessage}</p>{/if}
 			<Dialog.Footer>
 				<Button type="submit" variant="destructive">복구</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={!!downloading} onOpenChange={(open) => !open && closeDownload()}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>백업 내려받기</Dialog.Title>
+			<Dialog.Description>{downloading}에는 모든 데이터와 암호화 키가 들어 있습니다.</Dialog.Description>
+		</Dialog.Header>
+		<form
+			method="POST"
+			action="?tab=backup&/download"
+			{@attach enhance(withLoading(() => async ({ result }) => {
+				// 화면의 다른 안내를 지우지 않게, 결과는 여기서만 받는다.
+				if (result.type === 'success' && result.data?.download) {
+					closeDownload();
+					window.location.assign(String(result.data.download));
+				} else if (result.type === 'failure') downloadMessage = String(result.data?.downloadMessage ?? '내려받지 못했습니다.');
+				else if (result.type === 'redirect') window.location.assign(result.location);
+				else downloadMessage = '내려받지 못했습니다.';
+			}))}
+			class="grid gap-4"
+		>
+			<input type="hidden" name="name" value={downloading} />
+			<div class="grid gap-2">
+				<Label for="download-password">지금 비밀번호</Label>
+				<Input id="download-password" name="password" type="password" autocomplete="current-password" required />
+			</div>
+			{#if downloadMessage}<p class="text-destructive" role="alert">{downloadMessage}</p>{/if}
+			<Dialog.Footer>
+				<Button type="submit"><Download />내려받기</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

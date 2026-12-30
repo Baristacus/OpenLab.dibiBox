@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { migrateToUuid } from './uuid-migration.ts';
 
@@ -182,6 +182,9 @@ export function systemDb(): Database {
 	if (cached?.dir === dir) return cached.db;
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const db = new Database(join(dir, 'system.db'), { create: true, strict: true });
+	// 비밀번호와 키의 해시가 들어 있다. 데이터 폴더가 열려 있어도 서버의 다른 사용자가 읽지 못하게 한다.
+	// 보조 파일(-wal, -shm)은 이 파일의 권한을 따르므로 WAL을 켜기 전에 정한다.
+	chmodSync(join(dir, 'system.db'), 0o600);
 	db.run('PRAGMA journal_mode = WAL');
 	// 표를 새로 만드는 마이그레이션이 참조하는 행까지 지우지 않게, 끝난 뒤에 켠다.
 	db.run('PRAGMA foreign_keys = OFF');

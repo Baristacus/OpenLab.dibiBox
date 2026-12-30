@@ -28,6 +28,8 @@ const NAME = /^[a-z0-9-]+$/;
 const DB_PATH = /^[a-z0-9-]+\/[a-z0-9-]+\.db$/;
 /** 데이터 폴더에서 백업하고 바꾸는 것. 이 밖에 계정마다의 폴더가 있다. */
 const TOP = ['system.db', 'system.db-wal', 'system.db-shm', 'secret.key', '_files'];
+/** 로그인 세션, 내준 토큰, 올리다 만 파일. 백업에 담지 않고, 복구한 데이터에 들어 있어도 지운다. */
+const EPHEMERAL = ['sessions', 'oauth_codes', 'oauth_tokens', 'local_parts', 'local_uploads'];
 
 // 개발 서버가 모듈을 다시 읽어도 상태가 하나이게 전역에 둔다.
 const state = ((globalThis as { dibiboxBackup?: { working: boolean; restoring: boolean } }).dibiboxBackup ??= {
@@ -71,6 +73,29 @@ export function backupPath(name: string) {
 }
 
 export const deleteBackup = (name: string) => rmSync(backupPath(name));
+
+/*
+ * 백업에는 암호화 키까지 모두 들어 있어, 로그인한 화면만으로는 내려받지 못하게 한다.
+ * 비밀번호를 확인한 뒤 한 번만, 잠깐 쓸 수 있는 표를 내준다.
+ */
+const DOWNLOAD_MS = 60_000;
+const tickets = new Map<string, { name: string; until: number }>();
+
+export function allowDownload(name: string) {
+	backupPath(name);
+	for (const [ticket, { until }] of tickets) if (until < Date.now()) tickets.delete(ticket);
+	const ticket = crypto.randomUUID();
+	tickets.set(ticket, { name, until: Date.now() + DOWNLOAD_MS });
+	return ticket;
+}
+
+/** 표가 이 백업의 것이고 아직 쓸 수 있으면 없애고 true. */
+export function takeDownload(name: string, ticket: string) {
+	const found = tickets.get(ticket);
+	if (!found || found.name !== name || found.until < Date.now()) return false;
+	tickets.delete(ticket);
+	return true;
+}
 
 function newName(label = '') {
 	mkdirSync(folder(), { recursive: true, mode: 0o700 });
@@ -116,8 +141,7 @@ function collect(stage: string) {
 
 	const db = new Database(system, { readwrite: true });
 	try {
-		// 로그인 세션, 내준 토큰, 올리다 만 파일은 백업하지 않는다.
-		for (const table of ['sessions', 'oauth_codes', 'oauth_tokens', 'local_parts', 'local_uploads']) db.run(`DELETE FROM ${table}`);
+		for (const table of EPHEMERAL) db.run(`DELETE FROM ${table}`);
 		for (const { file_path } of db.query('SELECT file_path FROM databases').all() as { file_path: string }[])
 			copyDatabase(join(dataDir(), file_path), join(stage, file_path));
 		for (const { bucket_id, file } of db.query('SELECT bucket_id, file FROM local_objects').all() as { bucket_id: string; file: string }[]) {
@@ -259,17 +283,21 @@ export function restoreBackup(name: string) {
 			mkdirSync(stage, { mode: 0o700 });
 			await tar(['-xzf', path, '-C', stage]);
 			const restored = check(stage);
-			const before = await write('before-restore');
-
+			// 직전 백업을 만드는 동안 받은 쓰기는 사라지므로, 백업하기 전부터 요청을 받지 않는다.
 			state.restoring = true;
+			let before: string;
 			try {
+				await runner.idle();
+				before = await write('before-restore');
+				// 압축하는 동안에도, 앞서 받은 요청이 SQL을 실행할 수 있다.
 				await runner.idle();
 				const current = (systemDb().query('SELECT name FROM accounts').all() as { name: string }[]).map((a) => a.name);
 				const folders = [...new Set([...current, ...restored])].filter((account) => account !== 'backups');
 				closeSystemDb();
 				swap(stage, old, [...TOP, ...folders]);
 				// 바꾼 데이터를 바로 열어, 이전 버전의 백업이면 지금 구조로 옮긴다.
-				systemDb();
+				// 손댄 백업에 심은 세션이나 토큰으로 들어오지 못하게 비운다.
+				for (const table of EPHEMERAL) systemDb().run(`DELETE FROM ${table}`);
 			} finally {
 				state.restoring = false;
 			}

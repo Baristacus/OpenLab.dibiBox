@@ -145,7 +145,7 @@
 				<ul class={list}>
 					<li><strong>데이터베이스 하나:</strong> 데이터베이스의 "백업과 삭제" 탭에서 받고 복원합니다.</li>
 					<li><strong>서버 전체:</strong> <a href="/settings?tab=backup" class="underline underline-offset-4">설정의 백업</a>에서 만들고, 내려받고, 복구합니다. 자동으로 만들지는 않습니다.</li>
-					<li>같은 디스크의 백업은 디스크 고장을 막지 못합니다. 내려받아 따로 보관하세요. 파일에는 모든 데이터와 암호화 키가 들어 있습니다.</li>
+					<li>같은 디스크의 백업은 디스크 고장을 막지 못합니다. 내려받아 따로 보관하세요. 파일에는 모든 데이터와 암호화 키가 들어 있어, 내려받을 때와 복구할 때 비밀번호를 확인합니다.</li>
 					<li>전체 복구를 하면 그 뒤에 <strong>폐기한 API 키가 다시 살아나고</strong> 비밀번호도 예전 것이 됩니다. 모두 로그아웃되며, 직전 상태는 before-restore 백업으로 남습니다.</li>
 					<li>화면으로 올릴 수 있는 백업 파일은 {formatSize(data.bodyLimit)}까지입니다.</li>
 				</ul>
