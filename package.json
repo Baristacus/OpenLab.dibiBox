@@ -10,10 +10,11 @@
 	"scripts": {
 		"dev": "bun run vendor && bun --bun vite dev",
 		"build": "bun run vendor && bun --bun vite build",
-		"start": "export HOST=${HOST:-127.0.0.1} PORT=${PORT:-30100} BODY_SIZE_LIMIT=${BODY_SIZE_LIMIT:-512M}; export ORIGIN=${ORIGIN:-http://127.0.0.1:$PORT}; bun ./build",
+		"start": "bun ./build",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"test": "bun test src client",
+		"release": "bun run build && bun scripts/release.ts",
 		"vendor": "mkdir -p static/vendor && cp node_modules/@scalar/api-reference/dist/browser/standalone.js static/vendor/scalar.js"
 	},
 	"devDependencies": {

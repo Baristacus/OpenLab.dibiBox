@@ -156,6 +156,8 @@ function createPool() {
 	function spawn(): Runner {
 		const runner: Runner = {
 			child: Bun.spawn([process.execPath, '-e', CHILD], {
+				// 단일 실행 파일로 만들었을 때도 -e로 자식 코드를 실행하게 한다. Bun으로 돌 때는 영향이 없다.
+				env: { ...process.env, BUN_BE_BUN: '1' },
 				stdio: ['ignore', 'ignore', 'inherit'],
 				ipc(reply: Reply) {
 					settle(runner, ({ resolve, reject }) => (reply.ok ? resolve(reply.value) : reject(reply)));

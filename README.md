@@ -64,6 +64,21 @@ HTTP API라 어떤 언어에서든 부를 수 있습니다. TypeScript는 [clien
 
 `/exec`, `/batch`는 `{changes, lastInsertId}`를 돌려주며, `RETURNING`처럼 행이 있는 문장은 `columns`, `rows`가 함께 옵니다. 2^53을 넘는 정수는 정확한 값을 지키려고 문자열로 돌려주며, 넘길 때도 문자열로 넘깁니다.
 
+## 압축파일로 설치
+
+빌드해 둔 `dibibox-<버전>.tar.gz`를 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. macOS와 Linux를 대상으로 합니다.
+
+```bash
+tar -xzf dibibox-0.1.0.tar.gz
+cd dibibox-0.1.0
+cp .env.example .env
+bun run start
+```
+
+**데이터 폴더는 푼 폴더 밖에 두세요.** `.env`의 `DIBIBOX_DATA_DIR`를 설정하지 않으면 `dibibox-0.1.0/data`에 저장되어, 새 버전 폴더로 옮길 때 빠뜨리기 쉽습니다. 서비스 등록은 아래 [서비스로 배포](#서비스로-배포)의 2번부터 같고, `WorkingDirectory`를 푼 폴더로 바꿉니다.
+
+압축파일은 저장소에서 `bun run release`로 만듭니다. `dist/`에 생깁니다.
+
 ## 서비스로 배포
 
 서버에서 빌드한 뒤 Linux는 systemd, macOS는 launchd에 등록합니다. 아래 예시의 `USER`, 경로, `https://db.example.com`은 내 환경에 맞게 바꿉니다.
