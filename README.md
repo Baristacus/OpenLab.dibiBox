@@ -38,12 +38,23 @@ https://git.baristacus.kr/Baristacus/OpenLab.dibiBox 의 INSTALL.md를 읽고 di
 
 ## 압축파일로 설치
 
-빌드해 둔 `dibibox-<버전>.tar.gz`를 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. macOS와 Linux를 대상으로 합니다.
+빌드해 둔 `dibibox-<버전>.zip`을 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. 버전 0.1.0 릴리스는 `.tar.gz`라서 `tar -xzf`로 풉니다.
+
+macOS와 Linux:
 
 ```bash
-tar -xzf dibibox-0.1.0.tar.gz
+unzip dibibox-0.1.0.zip
 cd dibibox-0.1.0
 cp .env.example .env
+bun run start
+```
+
+윈도우(PowerShell):
+
+```powershell
+Expand-Archive dibibox-0.1.0.zip .
+cd dibibox-0.1.0
+copy .env.example .env
 bun run start
 ```
 
@@ -51,7 +62,7 @@ bun run start
 
 **데이터 폴더는 푼 폴더 밖에 두세요.** `.env`의 `DIBIBOX_DATA_DIR`를 설정하지 않으면 `dibibox-0.1.0/data`에 저장되어, 새 버전 폴더로 옮길 때 빠뜨리기 쉽습니다. 서비스 등록은 아래 [서비스로 배포](#서비스로-배포)의 2번부터 같고, `WorkingDirectory`를 푼 폴더로 바꿉니다.
 
-압축파일은 저장소에서 `bun run release`로 만듭니다. `dist/`에 생깁니다.
+압축파일은 저장소에서 `bun run release`로 만듭니다. `dist/`에 생깁니다. Linux에서 만들려면 `zip`이 있어야 합니다.
 
 ## 서비스로 배포
 

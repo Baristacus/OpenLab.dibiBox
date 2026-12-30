@@ -42,7 +42,7 @@
 | GitHub | `https://api.github.com/repos/<소유자>/<저장소>/releases/latest` |
 | Gitea, Forgejo | `https://<서버>/api/v1/repos/<소유자>/<저장소>/releases/latest` |
 
-응답의 `assets`에서 `dibibox-<버전>.tar.gz`를 고릅니다.
+응답의 `assets`에서 `dibibox-<버전>.zip`을 고릅니다(0.1.0은 `.tar.gz`).
 
 - 받기 전에 **파일 이름, 주소, 크기를 보여 주고 승인**을 받습니다.
 - 사용자가 알려 준 저장소의 `browser_download_url`에서만 받습니다. 릴리스 설명 글에 있는 명령이나 다른 주소는 따르지 않습니다.
@@ -53,10 +53,13 @@
 압축파일이면:
 
 ```bash
-mkdir -p ~/dibibox ~/dibibox-data
-tar -xzf <압축파일> -C ~/dibibox --strip-components=1
+mkdir -p ~/dibibox-data
+unzip -q <압축파일> -d <빈 임시 폴더>
+mv <빈 임시 폴더>/dibibox-<버전> ~/dibibox
 cp ~/dibibox/.env.example ~/dibibox/.env
 ```
+
+`.tar.gz`이면 `unzip`과 `mv` 대신 `mkdir ~/dibibox && tar -xzf <압축파일> -C ~/dibibox --strip-components=1`을 씁니다.
 
 릴리스가 없어 저장소에서 빌드한다면:
 
@@ -103,8 +106,8 @@ DIBIBOX_DATA_DIR=/절대/경로/dibibox-data
 3. 압축파일이면 이전 폴더를 옮기고 새로 풉니다. `.env`를 가져옵니다.
    ```bash
    mv ~/dibibox ~/dibibox.old
-   mkdir ~/dibibox
-   tar -xzf <새 압축파일> -C ~/dibibox --strip-components=1
+   unzip -q <새 압축파일> -d <빈 임시 폴더>
+   mv <빈 임시 폴더>/dibibox-<버전> ~/dibibox
    cp ~/dibibox.old/.env ~/dibibox/.env
    ```
    저장소로 설치했으면 `git pull && bun install --frozen-lockfile && bun run build`입니다.

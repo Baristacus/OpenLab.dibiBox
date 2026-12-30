@@ -1,4 +1,4 @@
-/* 배포용 압축파일을 만든다: dist/dibibox-<버전>.tar.gz. 먼저 빌드한다(`bun run release`). */
+/* 배포용 압축파일을 만든다: dist/dibibox-<버전>.zip. 먼저 빌드한다(`bun run release`). */
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
@@ -66,9 +66,14 @@ writeFileSync(
 	`빌드 결과물에 포함된 라이브러리입니다. 글꼴 SUIT는 SUIT-LICENSE.txt를 보세요.\n\n${[...found.keys()].sort().map((id) => found.get(id)).join('\n\n\n')}\n`
 );
 
-const archive = `${name}.tar.gz`;
-const tar = Bun.spawnSync(['tar', '-czf', archive, name], { cwd: dist, env: { ...process.env, COPYFILE_DISABLE: '1' }, stderr: 'inherit' });
-if (tar.exitCode !== 0) throw new Error('압축하지 못했습니다.');
+const archive = `${name}.zip`;
+rmSync(join(dist, archive), { force: true });
+// 윈도우에는 zip 명령이 없어 시스템 tar(bsdtar)로 만든다. PATH의 GNU tar는 zip을 만들지 못한다.
+const command =
+	process.platform === 'win32'
+		? [join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), '-a', '-cf', archive, name]
+		: ['zip', '-qr', archive, name];
+if (Bun.spawnSync(command, { cwd: dist, stderr: 'inherit' }).exitCode !== 0) throw new Error('압축하지 못했습니다.');
 rmSync(out, { recursive: true, force: true });
 const bytes = await Bun.file(join(dist, archive)).bytes();
 console.log(`dist/${archive}  ${(bytes.length / 1024 / 1024).toFixed(1)}MB  라이브러리 ${found.size}개`);
