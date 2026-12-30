@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, Copy, Database, Download, Play, SquareTerminal, Table2, Trash2, Upload, Wrench, Eye, KeyRound } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Play, SquareTerminal, Table2, Trash2, Upload, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -58,7 +58,13 @@
 	const card = 'rounded-2xl border bg-card p-5 shadow-xs';
 </script>
 
-<PageHeader title="데이터베이스" crumb={data.database.name} />
+<PageHeader title="데이터베이스" crumb={data.database.name}>
+	{#snippet actions()}
+		<Button size="sm" variant="outline" href="/databases/{data.database.name}/docs" target="_blank" data-sveltekit-reload>
+			<BookOpenText />API 문서<ExternalLink aria-hidden="true" /><span class="sr-only">(새 탭에서 열림)</span>
+		</Button>
+	{/snippet}
+</PageHeader>
 
 <PageBody>
 	<section class={['shrink-0', card]}>

@@ -6,6 +6,7 @@ import { authenticateToken, isAccessToken } from '../oauth/index.ts';
 import { challenge } from '../oauth/http.ts';
 import { batch, exec, parseStatement, query, schema } from '../db/engine.ts';
 import { handleMcp } from '../mcp/index.ts';
+import { databaseSpec, SCALAR_OPTIONS } from './spec.ts';
 
 const errorBody = (status: number, code: string, message: string) =>
 	Response.json({ error: { code, message } }, { status });
@@ -65,11 +66,7 @@ export const app = new Elysia({ prefix: '/api' })
 			// 문서 화면 스크립트는 CDN 대신 이 서버에서 고정한 버전을 제공한다(package.json의 vendor).
 			scalar: {
 				cdn: '/vendor/scalar.js',
-				showDeveloperTools: 'never',
-				telemetry: false,
-				withDefaultFonts: false,
-				agent: { disabled: true },
-				mcp: { disabled: true }
+				...SCALAR_OPTIONS
 			} as any,
 			documentation: {
 				info: { title: 'dibiBox API', version: '0.1.0', description: '키를 Authorization: Bearer 헤더로 보냅니다.' },
@@ -106,6 +103,14 @@ export const app = new Elysia({ prefix: '/api' })
 		}
 	)
 	.get('/:account/:database/schema', ({ request, params }) => schema(auth(request, params).record), docs('데이터베이스 구조'))
+	.get(
+		'/:account/:database/openapi.json',
+		async ({ request, params }) => {
+			const { tables } = await schema(auth(request, params).record);
+			return databaseSpec(new URL(request.url).origin, params.account, params.database, tables);
+		},
+		docs('이 데이터베이스의 API 문서(OpenAPI)')
+	)
 	.all(
 		'/:account/:database/mcp',
 		({ request, params }) => mcp(request, params),

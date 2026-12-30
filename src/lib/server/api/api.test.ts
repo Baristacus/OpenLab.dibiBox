@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from './app.ts';
+import { databaseSpec, docsPage } from './spec.ts';
+import { schema } from '../db/engine.ts';
 import { skillFile } from '../mcp/guide.ts';
 import { systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, restoreDatabase } from '../db/databases.ts';
@@ -198,5 +200,43 @@ describe('MCP', () => {
 		expect((await tool('execute', "ATTACH 'x' AS o")).isError).toBe(true);
 		expect((await tool('execute', `VACUUM INTO '${dir}/m.db'`)).isError).toBe(true);
 		expect((await tool('query', 'SELECT count(*) AS n FROM t')).content[0].text).toContain('[[2]]');
+	});
+});
+
+describe('per-database API docs', () => {
+	test('every example runs against the real tables, and hostile names stay harmless', async () => {
+		const ddl = [
+			'CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL, joined TEXT DEFAULT CURRENT_TIMESTAMP)',
+			'CREATE TABLE "order" ("group" TEXT NOT NULL, "제목 (안)" TEXT, price REAL, PRIMARY KEY ("group", "제목 (안)")) WITHOUT ROWID',
+			'CREATE TABLE "<img src=x onerror=alert(1)></script>" (only_id INTEGER PRIMARY KEY)',
+			'CREATE VIEW author_names AS SELECT id, name FROM authors'
+		];
+		for (const sql of ddl) expect((await call('exec', rw, { sql })).status).toBe(200);
+		expect((await call('openapi.json', other)).status).toBe(401);
+
+		const { status, body } = await call('openapi.json', ro);
+		expect(status).toBe(200);
+		expect(body.servers).toEqual([{ url: 'http://localhost' }]);
+		expect(body.info.description).toContain('## 테이블 authors');
+		expect(body.info.description).not.toContain('<img');
+
+		const examples = (path: string) =>
+			Object.values(body.paths[`/api/tester/main/${path}`].post.requestBody.content['application/json'].examples).map((e: any) => e.value);
+		// 추가, 수정, 삭제 순서로 실제 실행해 본다.
+		for (const example of examples('exec')) {
+			const result = await call('exec', rw, example);
+			expect([example.sql, result.status]).toEqual([example.sql, 200]);
+		}
+		for (const example of examples('query')) {
+			const result = await call('query', ro, example);
+			expect([example.sql, result.status]).toEqual([example.sql, 200]);
+		}
+		expect(examples('query').some((e) => e.sql === 'SELECT * FROM author_names LIMIT 20')).toBe(true);
+
+		const page = docsPage(databaseSpec('http://localhost', 'tester', 'main', (await schema(main)).tables));
+		expect(page.match(/<\/script>/g)).toHaveLength(2);
+		for (const name of ['authors', '"order"', '"<img src=x onerror=alert(1)></script>"'])
+			await call('exec', rw, { sql: `DROP TABLE ${name}` });
+		await call('exec', rw, { sql: 'DROP VIEW author_names' });
 	});
 });

@@ -87,13 +87,13 @@ export async function batch(record: DbRecord, statements: Statement[]) {
 /** 목록에 보여 줄 테이블 수. 사용으로 치지 않아 마지막 사용 시각은 그대로 둔다. 열 수 없으면 null. */
 export const countTables = (record: DbRecord) => run<number>(record, { kind: 'count' }).catch(() => null);
 
-interface Table {
+export interface Table {
 	name: string;
 	type: string;
 	sql: string;
 	columns: { name: string; type: string; notNull: number; defaultValue: string | null; pk: number }[];
 	indexes: unknown[];
-	foreignKeys: unknown[];
+	foreignKeys: { from: string; table: string; to: string | null }[];
 }
 
 export async function schema(record: DbRecord) {
