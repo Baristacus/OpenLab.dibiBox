@@ -1,4 +1,15 @@
-# dibiBox (디비박스)
+<p align="center">
+	<img src="docs/logo.svg" alt="dibiBox 로고" width="96" height="96">
+</p>
+
+<h1 align="center">dibiBox (디비박스)</h1>
+
+<p align="center">
+	<a href="https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases"><img src="docs/badges/version.svg" alt="버전 0.1.0"></a>
+	<a href="LICENSE"><img src="docs/badges/license.svg" alt="MIT 라이선스"></a>
+	<a href="https://bun.com"><img src="docs/badges/bun.svg" alt="Bun 1.4 이상"></a>
+	<img src="docs/badges/platform.svg" alt="macOS, Linux">
+</p>
 
 계정별·프로젝트별 SQLite DB를 따로 두고, DB마다 키를 발급해 HTTP API와 MCP로 접속하는(MCP는 OAuth 로그인도 되는) 가벼운 셀프호스팅 DB 서버입니다.
 
