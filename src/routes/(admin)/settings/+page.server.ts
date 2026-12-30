@@ -3,7 +3,8 @@ import { attempt } from '#lib/server/auth/form.ts';
 import { changePassword, startSession, verifyLogin } from '#lib/server/auth/index.ts';
 import { listPasskeys, removePasskey, supportsPasskey } from '#lib/server/auth/passkeys.ts';
 import { allowDownload, createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from '#lib/server/backup.ts';
-import { benchHistory, benchStatus, startBenchmark } from '#lib/server/bench.ts';
+import { checkCondition } from '#lib/bench.js';
+import { benchHistory, benchStatus, clearBenchmarks, conditionHistory, startBenchmark, startCondition } from '#lib/server/bench.ts';
 import { bodyLimit } from '#lib/server/limit.ts';
 
 export const load = ({ locals, url }) => ({
@@ -12,7 +13,8 @@ export const load = ({ locals, url }) => ({
 	backups: listBackups(),
 	maxUpload: bodyLimit(),
 	bench: benchStatus(),
-	benchHistory: benchHistory()
+	benchHistory: benchHistory(),
+	conditionHistory: conditionHistory()
 });
 
 /** 백업 탭의 오류는 보안 탭에 보이지 않게 따로 담는다. */
@@ -43,10 +45,29 @@ export const actions = {
 		return 'data' in result ? fail(result.status, { removeMessage: result.data.message }) : result;
 	},
 	bench: async ({ locals }) => {
-		// 30초 가까이 걸려 요청이 끊길 수 있으므로, 시작만 하고 화면이 진행 상황을 다시 읽는다.
+		// 약 30초가 걸려 요청이 끊길 수 있으므로, 시작만 하고 화면이 진행 상황을 다시 읽는다.
 		const result = await attempt(() => {
 			void startBenchmark(locals.account!);
 			return { started: true };
+		});
+		return 'data' in result ? fail(result.status, { benchMessage: result.data.message }) : result;
+	},
+	condition: async ({ request, locals }) => {
+		const data = await request.formData();
+		const number = (name: string) => Number(data.get(name) || NaN);
+		const condition = { users: number('users'), interval: number('interval'), queries: number('queries'), writes: Number(data.get('writes') ?? NaN) };
+		const problem = checkCondition(condition);
+		if (problem) return fail(400, { benchMessage: problem });
+		const result = await attempt(() => {
+			void startCondition(locals.account!, condition);
+			return { started: true };
+		});
+		return 'data' in result ? fail(result.status, { benchMessage: result.data.message }) : result;
+	},
+	resetBench: async () => {
+		const result = await attempt(() => {
+			clearBenchmarks();
+			return { cleared: true };
 		});
 		return 'data' in result ? fail(result.status, { benchMessage: result.data.message }) : result;
 	},
