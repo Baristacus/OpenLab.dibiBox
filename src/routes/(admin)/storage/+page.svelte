@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, HardDrive, KeyRound, Plus, Unplug } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { askConfirm } from '#lib/confirm.svelte.js';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
@@ -73,8 +74,9 @@
 			<form
 				method="POST"
 				action="?/disconnect"
-				{@attach enhance(({ cancel }) => {
-					if (!confirm('연결을 끊을까요? Garage의 버킷, 파일, 키는 남고, 파일 관리용 dibibox-files 키만 삭제합니다.')) cancel();
+				{@attach enhance(async ({ cancel }) => {
+					const ok = await askConfirm({ title: '저장소 연결을 끊을까요?', description: 'Garage의 버킷, 파일, 키는 남고, 파일 관리용 dibibox-files 키만 삭제합니다.', action: '연결 끊기', destructive: true });
+					if (!ok) cancel();
 				})}
 			>
 				<Button type="submit" size="sm" variant="outline"><Unplug />연결 끊기</Button>

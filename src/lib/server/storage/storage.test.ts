@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { systemDb } from '../db/system.ts';
 import { fakeGarage, fakeGarageS3 } from './fake-garage.ts';
-import { listFiles, openFile, removeFile, uploadFile } from './files.ts';
+import { fileExists, listFiles, openFile, removeFile, uploadFile } from './files.ts';
 import * as storage from './index.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-storage-'));
@@ -97,6 +97,15 @@ describe('storage', () => {
 			expect((await storage.getBucket('1', id)).keys).toEqual([]);
 			await removeFile('1', id, key);
 			await expect(openFile('1', id, key)).rejects.toMatchObject({ code: 'NoSuchKey' });
+			// 50개씩 나눠 보이고, 끝을 넘긴 쪽은 마지막 쪽이 된다.
+			for (let i = 0; i < 51; i++) await uploadFile('1', id, 'many', new File(['x'], `${String(i).padStart(2, '0')}.txt`));
+			const first = await listFiles('1', id);
+			const second = await listFiles('1', id, 2);
+			expect([first.files.length, first.more, first.page]).toEqual([50, true, 1]);
+			expect([second.files.map((f) => f.key), second.more, second.page]).toEqual([['many/50.txt'], false, 2]);
+			expect((await listFiles('1', id, 9)).page).toBe(2);
+			expect([await fileExists('1', id, 'many/00.txt'), await fileExists('1', id, 'many/none.txt')]).toEqual([true, false]);
+			for (const file of [...first.files, ...second.files]) await removeFile('1', id, file.key);
 			// Garage에서 키를 지워도 다시 만든다.
 			for (const [keyId, value] of fake.keys) if (value.name === storage.FILE_KEY_NAME) fake.keys.delete(keyId);
 			expect((await listFiles('1', id)).files).toEqual([]);

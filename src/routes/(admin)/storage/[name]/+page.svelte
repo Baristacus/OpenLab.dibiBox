@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Check, Copy, FileUp, Gauge, Globe, HardDrive, KeyRound, Plus, Trash2, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { askConfirm } from '#lib/confirm.svelte.js';
 	import FilesPanel from './files-panel.svelte';
 	import { copyText } from '#lib/clipboard.js';
 	import PageBody from '#lib/components/common/page-body.svelte';
@@ -153,11 +154,18 @@
 									method="POST"
 									action="?/revoke"
 									class="ml-auto"
-									{@attach enhance(({ cancel }) => {
-										const text = key.managed
-											? `'${key.name}' 키를 삭제할까요?${bucket.storage === 'garage' ? ' 다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.' : ''}`
-											: `'${key.name}' 키의 이 버킷 권한을 해제할까요? 키를 쓰는 앱은 이 버킷에 접근하지 못합니다.`;
-										if (!confirm(text)) cancel();
+									{@attach enhance(async ({ cancel }) => {
+										const ok = await askConfirm(
+											key.managed
+												? {
+														title: `'${key.name}' 키를 삭제할까요?`,
+														description: bucket.storage === 'garage' ? '다른 버킷에서도 쓰는 키면 이 버킷의 권한만 해제합니다.' : '이 키를 쓰는 앱은 이 버킷에 접근하지 못합니다.',
+														action: '삭제',
+														destructive: true
+													}
+												: { title: `'${key.name}' 키의 이 버킷 권한을 해제할까요?`, description: '키를 쓰는 앱은 이 버킷에 접근하지 못합니다.', action: '권한 해제', destructive: true }
+										);
+										if (!ok) cancel();
 									})}
 								>
 									<input type="hidden" name="id" value={key.id} />
@@ -190,11 +198,13 @@
 						method="POST"
 						action="?/visibility"
 						class="mt-auto"
-						{@attach enhance(({ cancel }) => {
-							const text = bucket.public
-								? '공개 읽기를 끌까요? 이 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.'
-								: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다. 공개 읽기를 켤까요?`;
-							if (!confirm(text)) cancel();
+						{@attach enhance(async ({ cancel }) => {
+							const ok = await askConfirm(
+								bucket.public
+									? { title: '공개 읽기를 끌까요?', description: '공개 주소를 쓰는 페이지의 이미지가 보이지 않게 됩니다.', action: '끄기' }
+									: { title: '공개 읽기를 켤까요?', description: `'${bucket.name}' 버킷의 모든 파일을 누구나 받을 수 있게 됩니다.`, action: '켜기' }
+							);
+							if (!ok) cancel();
 						})}
 					>
 						<input type="hidden" name="public" value={bucket.public ? 'off' : 'on'} />

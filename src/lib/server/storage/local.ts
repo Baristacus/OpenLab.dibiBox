@@ -238,6 +238,18 @@ export async function deleteObject(bucketId: string, key: string) {
 }
 
 /** S3 목록. 이름 순서대로 읽고, 구분자가 있으면 그 앞까지를 한 항목으로 묶는다. */
+/** 관리 화면의 파일 목록 한 쪽. 이름 순서이며, 끝을 넘긴 쪽은 마지막 쪽이 된다. */
+export function filePage(bucketId: string, page: number, size: number) {
+	const db = systemDb();
+	const { count } = db.query('SELECT count(*) AS count FROM local_objects WHERE bucket_id = $bucketId').get({ bucketId }) as { count: number };
+	const pages = Math.max(1, Math.ceil(count / size));
+	const current = Math.min(page, pages);
+	const files = db
+		.query('SELECT key, size, modified_at AS modified FROM local_objects WHERE bucket_id = $bucketId ORDER BY key LIMIT $size OFFSET $offset')
+		.all({ bucketId, size, offset: (current - 1) * size }) as { key: string; size: number; modified: number }[];
+	return { files, more: current < pages, page: current };
+}
+
 export function listObjects(bucketId: string, options: { prefix: string; delimiter: string; after: string; max: number }) {
 	const { prefix, delimiter, after, max } = options;
 	const last = '\u{10FFFF}';

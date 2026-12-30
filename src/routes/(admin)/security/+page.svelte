@@ -2,6 +2,7 @@
 	import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 	import { Fingerprint, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { invalidateAll } from '$app/navigation';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
@@ -92,8 +93,9 @@
 							method="POST"
 							action="?/remove"
 							class="ml-auto"
-							{@attach enhance(({ cancel }) => {
-								if (!confirm(`'${passkey.name}' 패스키를 삭제할까요? 이 패스키로는 더 이상 로그인할 수 없습니다.`)) cancel();
+							{@attach enhance(async ({ cancel }) => {
+								const ok = await askConfirm({ title: `'${passkey.name}' 패스키를 삭제할까요?`, description: '이 패스키로는 더 이상 로그인할 수 없습니다.', action: '삭제', destructive: true });
+								if (!ok) cancel();
 							})}
 						>
 							<input type="hidden" name="id" value={passkey.id} />

@@ -4,7 +4,8 @@ import * as local from './local.ts';
 
 /* 관리 화면에서 파일을 올리고 지우는 기능. dibiBox 버킷은 직접 다루고, Garage 버킷은 S3 주소로 접속한다. */
 
-const LIST_LIMIT = 100;
+/** 화면 한 쪽에 보이는 파일 수 */
+export const PAGE_SIZE = 50;
 
 const within = <T>(work: Promise<T>, ms = 15_000) =>
 	Promise.race([
@@ -41,17 +42,27 @@ async function open(accountId: string, bucketId: string) {
 	return { own: null, s3 };
 }
 
-export async function listFiles(accountId: string, bucketId: string) {
+/** page(1부터)의 파일. 끝을 넘긴 쪽을 달라고 하면 마지막 쪽을 주고 page에 그 번호를 담는다. */
+export async function listFiles(accountId: string, bucketId: string, page = 1) {
 	const { own, s3 } = await open(accountId, bucketId);
-	if (own) {
-		const { objects, next } = local.listObjects(bucketId, { prefix: '', delimiter: '', after: '', max: LIST_LIMIT });
-		return { files: objects.map((o) => ({ key: o.key, size: o.size, modified: o.modified_at })), more: !!next };
+	if (own) return local.filePage(bucketId, page, PAGE_SIZE);
+	// S3는 쪽 번호가 없어, 앞 쪽의 마지막 이름부터 이어 받는다.
+	let found = await remote(s3.list({ maxKeys: PAGE_SIZE }));
+	let current = 1;
+	while (current < page && found.isTruncated && found.contents?.length) {
+		found = await remote(s3.list({ maxKeys: PAGE_SIZE, startAfter: found.contents.at(-1)!.key }));
+		current++;
 	}
-	const found = await remote(s3.list({ maxKeys: LIST_LIMIT }));
 	return {
 		files: (found.contents ?? []).map((o) => ({ key: o.key, size: o.size ?? 0, modified: Date.parse(String(o.lastModified)) })),
-		more: !!found.isTruncated
+		more: !!found.isTruncated,
+		page: current
 	};
+}
+
+export async function fileExists(accountId: string, bucketId: string, key: string) {
+	const { own, s3 } = await open(accountId, bucketId);
+	return own ? !!local.getObject(bucketId, key) : remote(s3.exists(key));
 }
 
 /** 폴더와 파일 이름으로 저장할 이름을 만든다. */

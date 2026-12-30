@@ -110,12 +110,15 @@ export function fakeGarageS3(admin: ReturnType<typeof fakeGarage>) {
 			const key = rest.join('/');
 			const at = `${bucket.id}/${key}`;
 			if (!key) {
-				const found = [...files].filter(([path]) => path.startsWith(`${bucket.id}/`)).sort();
+				const after = url.searchParams.get('start-after') ?? '';
+				const max = Number(url.searchParams.get('max-keys') ?? 1000);
+				const all = [...files].filter(([path]) => path.startsWith(`${bucket.id}/`) && path.slice(bucket.id.length + 1) > after).sort(([a], [b]) => (a < b ? -1 : 1));
+				const found = all.slice(0, max);
 				const contents = found.map(
 					([path, file]) =>
 						`<Contents><Key>${escape(path.slice(bucket.id.length + 1))}</Key><Size>${file.body.length}</Size><LastModified>2026-01-02T03:04:05.000Z</LastModified></Contents>`
 				);
-				return new Response(`<?xml version="1.0"?><ListBucketResult><Name>${alias}</Name><IsTruncated>false</IsTruncated>${contents.join('')}</ListBucketResult>`, {
+				return new Response(`<?xml version="1.0"?><ListBucketResult><Name>${alias}</Name><IsTruncated>${all.length > max}</IsTruncated>${contents.join('')}</ListBucketResult>`, {
 					headers: { 'content-type': 'application/xml' }
 				});
 			}

@@ -4,11 +4,13 @@
 	import { copyText } from '#lib/clipboard.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { formatSize, formatTime } from '#lib/format.js';
 
 	let { bucket, stored, publicBase, maxUpload, form }: {
-		bucket: { name: string; storage: 'local' | 'garage'; public: boolean };
-		stored: { files: { key: string; size: number; modified: number }[]; more: boolean; problem: string };
+		bucket: { name: string; storage: 'local' | 'garage'; public: boolean; objects: number };
+		stored: { files: { key: string; size: number; modified: number }[]; more: boolean; page: number; problem: string };
 		publicBase: string;
 		maxUpload: number;
 		form: Record<string, any> | null;
@@ -21,6 +23,7 @@
 	let access = $state<Record<string, string>>({});
 
 	const limit = $derived(formatSize(maxUpload));
+	const fileUrl = (key: string) => `/storage/${bucket.name}/file?key=${encodeURIComponent(key)}`;
 	const addressOf = (key: string) => publicBase + key.split('/').map(encodeURIComponent).join('/');
 
 	async function probe(key: string) {
@@ -44,7 +47,7 @@
 	<h2 class="flex items-center gap-2 text-base font-bold">
 		<FileUp class="size-4" />파일
 		{#if !stored.problem}
-			<span class="text-xs font-normal text-muted-foreground">{stored.files.length}{stored.more ? '+' : ''}개</span>
+			<span class="text-xs font-normal text-muted-foreground">{bucket.objects}개</span>
 		{/if}
 	</h2>
 
@@ -53,16 +56,25 @@
 	{:else}
 		<form
 			method="POST"
-			action="?/upload"
+			action="?/upload&page={stored.page}"
 			enctype="multipart/form-data"
-			{@attach enhance(({ formData, cancel }) => {
+			{@attach enhance(async ({ formData, cancel }) => {
 				const file = formData.get('file');
 				const folder = String(formData.get('folder') ?? '');
 				tooBig = file instanceof File && file.size > maxUpload ? `파일 하나는 ${limit}까지 올릴 수 있습니다.` : '';
 				if (tooBig) return cancel();
 				const key = [folder, file instanceof File ? file.name : ''].join('/').normalize('NFC').split('/').filter(Boolean).join('/');
-				if (stored.files.some((f: { key: string }) => f.key === key) && !confirm(`'${key}' 파일이 있습니다. 덮어쓸까요?`)) return cancel();
+				// 목록은 한 쪽만 보이므로 같은 이름이 있는지는 서버에 묻는다.
 				busy = true;
+				const found = await fetch(fileUrl(key), { method: 'HEAD', cache: 'no-store' }).catch(() => null);
+				const exists = found?.status === 200;
+				const ok = !exists || (await askConfirm({ title: `'${key}' 파일을 덮어쓸까요?`, description: '같은 이름의 파일이 있습니다.', action: '덮어쓰기', destructive: true }));
+				// 확인하지 못했으면 덮어쓰지 않도록 올리지 않는다.
+				if (found?.status !== 200 && found?.status !== 404) tooBig = '같은 이름의 파일이 있는지 확인하지 못해 올리지 않았습니다.';
+				if (!ok || tooBig) {
+					busy = false;
+					return cancel();
+				}
 				return async ({ update }) => {
 					await update();
 					busy = false;
@@ -78,45 +90,65 @@
 		</form>
 
 		{#if stored.files.length}
-			<ul class="grid grid-cols-1 gap-2">
-				{#each stored.files as file (file.key)}
-					<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
-						<span class="flex min-w-48 flex-1 flex-col gap-0.5">
-							<span class="font-bold break-all">{file.key}</span>
-							<span class="text-xs text-muted-foreground">{formatSize(file.size)} · {formatTime(file.modified)}</span>
-							{#if access[file.key]}<span class="text-xs" role="status">{access[file.key]}</span>{/if}
-						</span>
-						<span class="ml-auto flex flex-wrap gap-2">
-							<Button
-								size="sm"
-								variant="outline"
-								href="/storage/{bucket.name}/file?key={encodeURIComponent(file.key)}"
-								target="_blank"
-								data-sveltekit-reload
-							>
-								<ExternalLink />열기
-							</Button>
-							{#if bucket.public}
-								<Button size="sm" variant="outline" onclick={() => probe(file.key)}>외부 접속 확인</Button>
-								<Button size="sm" variant="outline" onclick={() => copy(file.key)}>
-									{copied === file.key ? '복사했습니다' : '공개 주소 복사'}
-								</Button>
-							{/if}
-							<form
-								method="POST"
-								action="?/remove"
-								{@attach enhance(({ cancel }) => {
-									if (!confirm(`'${file.key}' 파일을 삭제할까요?`)) cancel();
-								})}
-							>
-								<input type="hidden" name="key" value={file.key} />
-								<Button type="submit" size="sm" variant="outline">삭제</Button>
-							</form>
-						</span>
-					</li>
-				{/each}
-			</ul>
-			{#if stored.more}<p class="text-xs text-muted-foreground">이름 순서로 100개까지 보입니다.</p>{/if}
+			<div class="overflow-hidden rounded-2xl border bg-card shadow-xs">
+				<Table.Root>
+					<Table.Header class="bg-muted/60">
+						<Table.Row>
+							<Table.Head class="pl-4">이름</Table.Head>
+							<Table.Head class="text-right">크기</Table.Head>
+							<Table.Head>수정한 때</Table.Head>
+							<Table.Head class="pr-4 text-right">동작</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each stored.files as file (file.key)}
+							<Table.Row>
+								<Table.Cell class="w-full min-w-48 pl-4 whitespace-normal">
+									<span class="font-bold break-all">{file.key}</span>
+									{#if access[file.key]}<span class="block text-xs" role="status">{access[file.key]}</span>{/if}
+								</Table.Cell>
+								<Table.Cell class="text-right tabular-nums">{formatSize(file.size)}</Table.Cell>
+								<Table.Cell class="text-muted-foreground">{formatTime(file.modified)}</Table.Cell>
+								<Table.Cell class="pr-4">
+									<span class="flex justify-end gap-2">
+										<Button size="sm" variant="outline" href={fileUrl(file.key)} target="_blank" data-sveltekit-reload>
+											<ExternalLink />열기
+										</Button>
+										{#if bucket.public}
+											<Button size="sm" variant="outline" onclick={() => probe(file.key)}>외부 접속 확인</Button>
+											<Button size="sm" variant="outline" onclick={() => copy(file.key)}>
+												{copied === file.key ? '복사했습니다' : '공개 주소 복사'}
+											</Button>
+										{/if}
+										<form
+											method="POST"
+											action="?/remove&page={stored.page}"
+											{@attach enhance(async ({ cancel }) => {
+												const ok = await askConfirm({ title: `'${file.key}' 파일을 삭제할까요?`, description: '되돌릴 수 없습니다.', action: '삭제', destructive: true });
+												if (!ok) cancel();
+											})}
+										>
+											<input type="hidden" name="key" value={file.key} />
+											<Button type="submit" size="sm" variant="outline">삭제</Button>
+										</form>
+									</span>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			</div>
+			{#if stored.page > 1 || stored.more}
+				<nav class="flex items-center justify-end gap-2" aria-label="파일 목록 쪽">
+					<Button size="sm" variant="outline" disabled={stored.page === 1} href={stored.page === 1 ? undefined : `?page=${stored.page - 1}`} data-sveltekit-noscroll>
+						이전
+					</Button>
+					<span class="tabular-nums">{stored.page}쪽</span>
+					<Button size="sm" variant="outline" disabled={!stored.more} href={stored.more ? `?page=${stored.page + 1}` : undefined} data-sveltekit-noscroll>
+						다음
+					</Button>
+				</nav>
+			{/if}
 			{#if bucket.storage === 'local' && !bucket.public}
 				<p class="text-xs text-muted-foreground">비공개 버킷입니다. 외부 접속을 확인하려면 '설정과 삭제' 탭에서 공개 읽기를 켜세요.</p>
 			{/if}
