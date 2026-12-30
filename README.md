@@ -5,10 +5,10 @@
 <h1 align="center">dibiBox (디비박스)</h1>
 
 <p align="center">
-	<a href="https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases"><img src="docs/badges/version.svg" alt="버전 0.1.0"></a>
+	<a href="https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases"><img src="docs/badges/version.svg" alt="버전 0.1.1"></a>
 	<a href="LICENSE"><img src="docs/badges/license.svg" alt="MIT 라이선스"></a>
 	<a href="https://bun.com"><img src="docs/badges/bun.svg" alt="Bun 1.4 이상"></a>
-	<img src="docs/badges/platform.svg" alt="macOS, Linux">
+	<img src="docs/badges/platform.svg" alt="macOS, Linux, Windows">
 </p>
 
 계정별·프로젝트별 SQLite DB를 따로 두고, DB마다 키를 발급해 HTTP API와 MCP로 접속하는(MCP는 OAuth 로그인도 되는) 가벼운 셀프호스팅 DB 서버입니다.
@@ -38,13 +38,13 @@ https://git.baristacus.kr/Baristacus/OpenLab.dibiBox 의 INSTALL.md를 읽고 di
 
 ## 압축파일로 설치
 
-빌드해 둔 `dibibox-<버전>.zip`을 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. 버전 0.1.0 릴리스는 `.tar.gz`라서 `tar -xzf`로 풉니다.
+빌드해 둔 `dibibox-<버전>.zip`을 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. Linux는 `unzip`이 필요합니다.
 
 macOS와 Linux:
 
 ```bash
-unzip dibibox-0.1.0.zip
-cd dibibox-0.1.0
+unzip dibibox-0.1.1.zip
+cd dibibox-0.1.1
 cp .env.example .env
 bun run start
 ```
@@ -52,15 +52,15 @@ bun run start
 윈도우(PowerShell):
 
 ```powershell
-Expand-Archive dibibox-0.1.0.zip .
-cd dibibox-0.1.0
+Expand-Archive dibibox-0.1.1.zip .
+cd dibibox-0.1.1
 copy .env.example .env
 bun run start
 ```
 
 브라우저에서 <http://127.0.0.1:30100> 을 열고 첫 계정을 만듭니다. 계정은 하나만 만듭니다. 로그인한 뒤 사이드바의 **사용 설명서**에서 화면 사용법과 연결 예시를 볼 수 있습니다.
 
-**데이터 폴더는 푼 폴더 밖에 두세요.** `.env`의 `DIBIBOX_DATA_DIR`를 설정하지 않으면 `dibibox-0.1.0/data`에 저장되어, 새 버전 폴더로 옮길 때 빠뜨리기 쉽습니다. 서비스 등록은 아래 [서비스로 배포](#서비스로-배포)의 2번부터 같고, `WorkingDirectory`를 푼 폴더로 바꿉니다.
+**데이터 폴더는 푼 폴더 밖에 두세요.** `.env`의 `DIBIBOX_DATA_DIR`를 설정하지 않으면 `dibibox-0.1.1/data`에 저장되어, 새 버전 폴더로 옮길 때 빠뜨리기 쉽습니다. 서비스 등록은 아래 [서비스로 배포](#서비스로-배포)의 2번부터 같고, `WorkingDirectory`를 푼 폴더로 바꿉니다.
 
 압축파일은 저장소에서 `bun run release`로 만듭니다. `dist/`에 생깁니다. Linux에서 만들려면 `zip`이 있어야 합니다.
 

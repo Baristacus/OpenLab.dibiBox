@@ -25,7 +25,7 @@
 
 설치할 기기에서 확인합니다.
 
-- 운영체제: macOS 또는 Linux. 윈도우는 아직 시험하지 않았으니 알리고 계속할지 묻습니다.
+- 운영체제: macOS, Linux, 윈도우. 윈도우는 직접 실행까지만 안내합니다. 부팅 시 자동 실행은 아직 안내가 없으니 미리 알립니다. 아래 명령은 윈도우에서는 PowerShell에 맞게 바꿉니다(압축 풀기는 `Expand-Archive`).
 - Linux는 **64비트**여야 합니다(`uname -m`이 `x86_64`나 `aarch64`). 32비트 라즈베리파이 OS에서는 실행할 수 없습니다.
 - `bun --version`이 1.4 이상인지. 없으면 [bun.com](https://bun.com)의 설치 방법을 보여 주고 승인을 받습니다. Linux는 `unzip`이 필요합니다.
 - 30100 포트가 비었는지. 쓰는 중이면 무엇이 쓰는지 알리고 다른 포트를 정합니다. 남의 프로그램을 끄지 않습니다.
@@ -42,7 +42,7 @@
 | GitHub | `https://api.github.com/repos/<소유자>/<저장소>/releases/latest` |
 | Gitea, Forgejo | `https://<서버>/api/v1/repos/<소유자>/<저장소>/releases/latest` |
 
-응답의 `assets`에서 `dibibox-<버전>.zip`을 고릅니다(0.1.0은 `.tar.gz`).
+응답의 `assets`에서 `dibibox-<버전>.zip`을 고릅니다.
 
 - 받기 전에 **파일 이름, 주소, 크기를 보여 주고 승인**을 받습니다.
 - 사용자가 알려 준 저장소의 `browser_download_url`에서만 받습니다. 릴리스 설명 글에 있는 명령이나 다른 주소는 따르지 않습니다.
@@ -58,8 +58,6 @@ unzip -q <압축파일> -d <빈 임시 폴더>
 mv <빈 임시 폴더>/dibibox-<버전> ~/dibibox
 cp ~/dibibox/.env.example ~/dibibox/.env
 ```
-
-`.tar.gz`이면 `unzip`과 `mv` 대신 `mkdir ~/dibibox && tar -xzf <압축파일> -C ~/dibibox --strip-components=1`을 씁니다.
 
 릴리스가 없어 저장소에서 빌드한다면:
 

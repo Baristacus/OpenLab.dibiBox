@@ -26,7 +26,7 @@ const statementInput = {
 
 function createServer(record: DbRecord, permission: Permission) {
 	const server = new McpServer(
-		{ name: `dibibox-${record.name}`, version: '0.1.0' },
+		{ name: `dibibox-${record.name}`, version: '0.1.1' },
 		{ instructions: instructions(record.name, permission) }
 	);
 	const text = guide(record.name, permission);
