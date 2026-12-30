@@ -1,0 +1,17 @@
+{
+	"id": "/",
+	"name": "dibiBox",
+	"short_name": "dibiBox",
+	"description": "SQLite 데이터베이스와 파일 저장소 서버",
+	"lang": "ko",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#ffffff",
+	"theme_color": "#ffffff",
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+		{ "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}

@@ -156,6 +156,11 @@
 					<li>비밀번호를 바꿔도 API 키, S3 키, OAuth로 연결한 앱은 그대로입니다.</li>
 					<li>다른 기기에서 접속하려면 HTTPS를 앞에 두세요.</li>
 				</ul>
+				<h3 class={sub}>앱처럼 설치하기</h3>
+				<ul class={list}>
+					<li>Chrome과 Edge는 주소창의 설치 단추, iPhone과 iPad는 Safari의 "공유 → 홈 화면에 추가", Mac의 Safari는 "파일 → Dock에 추가"를 씁니다.</li>
+					<li>HTTPS 도메인이나 localhost에서만 설치할 수 있고, 인터넷이 끊기면 쓸 수 없습니다.</li>
+				</ul>
 			</section>
 
 			<section id="trouble" class={card}>
