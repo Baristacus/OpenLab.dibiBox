@@ -101,7 +101,7 @@
 				{@render code(`// Drizzle\nconst db = drizzleDibiBox(createClient({ url, key }), { schema });\n\n// Prisma (schema.prisma의 provider는 sqlite)\nconst prisma = new PrismaClient({ adapter: new PrismaDibiBox(createClient({ url, key })) });`, '코드')}
 				<ul class={list}>
 					<li>여러 요청을 한 트랜잭션으로 묶을 수 없습니다. 함께 성공해야 하는 쓰기는 <code>batch</code>를 씁니다.</li>
-					<li>마이그레이션 명령은 접속하지 못합니다. 만든 SQL을 <code>batch</code>로 적용합니다.</li>
+					<li>마이그레이션 명령은 접속하지 못합니다. 만든 SQL은 <code>POST /migrate</code>에 <code>{'{sql}'}</code>로 보내거나 <code>client.migrate</code>로 적용합니다. 실패하면 전부 되돌리고, 직전 상태는 데이터베이스의 "백업과 삭제" 탭에서 되돌립니다. 같은 파일은 한 번만 보냅니다.</li>
 				</ul>
 			</section>
 

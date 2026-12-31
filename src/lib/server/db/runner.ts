@@ -10,6 +10,7 @@ import { AppError } from '../errors.ts';
 export type Job = { path: string } & (
 	| { kind: 'query'; sql: string; params: object; maxRows: number }
 	| { kind: 'write'; statements: { sql: string; params: object }[]; transaction: boolean }
+	| { kind: 'migrate'; statements: string[]; keep: string }
 	| { kind: 'count' }
 	| { kind: 'schema' }
 );
@@ -19,6 +20,7 @@ type Reply = { ok: true; value: any } | { ok: false; code?: string; message: str
 // 빌드 결과에도 그대로 실리도록 자식 프로세스의 코드는 문자열로 둔다(bun -e).
 const CHILD = String.raw`
 const { Database } = require('bun:sqlite');
+const { chmodSync, renameSync, rmSync } = require('node:fs');
 
 // 서버가 강제 종료되면 시간을 재던 쪽도 사라진다. SQL을 실행하는 동안에는 이 흐름이 막히므로 다른 스레드에서 지켜본다.
 const watch = "const parent = process.ppid; setInterval(() => { if (process.ppid !== parent) process.kill(process.pid, 'SIGKILL') }, 1000)";
@@ -83,6 +85,43 @@ const work = {
 			});
 		return transaction ? db.transaction(run)() : run();
 	},
+	// 테이블을 다시 만드는 변경을 안전하게 적용한다. 외래 키를 끈 연결이라 옛 테이블을 지워도 연결된 행이 지워지지 않으며,
+	// 끝에 참조가 새로 깨졌는지 검사해 깨졌으면 전부 되돌린다.
+	migrate(db, { statements, keep }) {
+		const broken = () => {
+			const counts = new Map();
+			for (const { table, parent } of db.query('PRAGMA foreign_key_check').all()) {
+				const key = table + ' → ' + parent;
+				counts.set(key, (counts.get(key) ?? 0) + 1);
+			}
+			return counts;
+		};
+		const temp = keep + '.tmp';
+		rmSync(temp, { force: true });
+		db.query('VACUUM INTO $temp').run({ temp });
+		chmodSync(temp, 0o600);
+		try {
+			db.transaction(() => {
+				const before = broken();
+				statements.forEach((sql, i) => {
+					try {
+						db.run(sql);
+					} catch (error) {
+						throw Object.assign(new Error((i + 1) + '번째 문장에서 실패했습니다: ' + error.message), { code: error.code });
+					}
+				});
+				for (const [key, count] of broken()) {
+					if (count > (before.get(key) ?? 0))
+						throw Object.assign(new Error(key + ' 참조가 ' + count + '건 깨집니다.'), { code: 'FOREIGN_KEY_BROKEN' });
+				}
+			}).immediate();
+			// 성공했을 때만 직전 사본을 바꾼다.
+			renameSync(temp, keep);
+		} finally {
+			rmSync(temp, { force: true });
+		}
+		return statements.length;
+	},
 	count(db) {
 		return db
 			.query("SELECT count(*) AS total FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'")
@@ -106,7 +145,7 @@ const work = {
 process.on('message', (job) => {
 	let reply, handle;
 	try {
-		handle = open(job.path, job.kind === 'write' ? 'write' : 'read');
+		handle = open(job.path, job.kind === 'write' || job.kind === 'migrate' ? job.kind : 'read');
 		reply = { ok: true, value: plain(work[job.kind](handle.db, job)) };
 	} catch (error) {
 		reply = { ok: false, code: error?.code, message: String(error?.message ?? error) };
@@ -123,6 +162,8 @@ const SIZE = 4;
 const PER_DATABASE = SIZE - 1;
 const MAX_WAITING = 1000;
 export const timeoutMs = () => Number(process.env.DIBIBOX_QUERY_TIMEOUT_MS) || 10_000;
+/** 마이그레이션은 행을 전부 옮길 수 있어 더 기다린다. */
+const limitMs = (job: Job) => (job.kind === 'migrate' ? Math.max(timeoutMs(), 60_000) : timeoutMs());
 
 interface Task {
 	job: Job;
@@ -179,24 +220,28 @@ function createPool() {
 	}
 
 	function pump() {
+		// 마이그레이션은 그 데이터베이스를 혼자 쓴다. 기다리는 동안에는 뒤에 온 작업도 세워 둔다.
+		const held = new Set([...runners].filter((r) => r.task?.job.kind === 'migrate').map((r) => r.task!.job.path));
 		for (let i = 0; i < waiting.length; ) {
 			const task = waiting[i];
-			const { path } = task.job;
-			if (locked.has(path) || running(path) >= PER_DATABASE) {
+			const { path, kind } = task.job;
+			if (locked.has(path) || held.has(path) || running(path) >= (kind === 'migrate' ? 1 : PER_DATABASE)) {
+				if (kind === 'migrate') held.add(path);
 				i++;
 				continue;
 			}
+			if (kind === 'migrate') held.add(path);
 			const runner = [...runners].find((r) => !r.task) ?? (runners.size < SIZE ? spawn() : undefined);
 			if (!runner) return;
 			waiting.splice(i, 1);
 			runner.task = task;
 			runner.timer = setTimeout(() => {
 				stop(runner);
-				const seconds = timeoutMs() / 1000;
+				const seconds = limitMs(task.job) / 1000;
 				settle(runner, ({ reject }) =>
 					reject(new AppError(408, 'QUERY_TIMEOUT', `실행 시간이 ${seconds}초를 넘어 중단했습니다.`))
 				);
-			}, timeoutMs());
+			}, limitMs(task.job));
 			runner.child.send(task.job);
 		}
 	}

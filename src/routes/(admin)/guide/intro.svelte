@@ -55,7 +55,7 @@
 	<h2 class={title}>소개</h2>
 	<Logo class="flex-col self-center py-2 text-2xl" markClass="size-20" />
 	<p class="text-base">
-		<strong>데이터베이스 하나에 상자 하나.</strong> dibiBox는 개인 프로젝트에 필요한 데이터베이스와 파일 저장소를 내 서버에서 가볍게
+		<strong>내 서버에 두는 작은 DB 상자.</strong> dibiBox는 개인 프로젝트에 필요한 데이터베이스와 파일 저장소를 내 서버에서 가볍게
 		꺼내 쓰는 셀프호스팅 서버예요.
 	</p>
 

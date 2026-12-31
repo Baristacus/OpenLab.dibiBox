@@ -156,6 +156,12 @@ export function databaseSpec(origin: string, account: string, database: string, 
 				{ type: 'object', properties: { statements: { type: 'array', items: statement } }, required: ['statements'] },
 				first && { '두 문장': { statements: [first, first] } }
 			),
+			[`${base}/migrate`]: post(
+				'마이그레이션 SQL 적용',
+				'여러 문장이 든 SQL을 한 번에 적용합니다. 실패하거나 외래 키 참조가 깨지면 전부 되돌립니다. 같은 SQL을 두 번 보내지 마세요.',
+				{ type: 'object', properties: { sql: { type: 'string' } }, required: ['sql'] },
+				undefined
+			),
 			[`${base}/schema`]: {
 				get: { summary: '데이터베이스 구조', security: [{ key: [] }], responses: { 200: { description: '`{ tables }`' } } }
 			}

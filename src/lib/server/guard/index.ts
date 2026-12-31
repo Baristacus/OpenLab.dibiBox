@@ -78,6 +78,56 @@ export function checkSql(sql: string, mode: Mode): void {
 	if (verb === 'WITH' && mode === 'read' && writesAfterWith(tokens)) throw writeNotAllowed();
 }
 
+/** ORM의 마이그레이션 파일처럼 여러 문장이 든 글을 문장으로 나눈다. 문자열, 주석, 트리거 안의 ;는 나누지 않는다. */
+export function splitScript(script: string): string[] {
+	const statements: string[] = [];
+	let start = 0;
+	let words: string[] = [];
+	let used = false;
+	let depth = 0;
+	const cut = (end: number) => {
+		if (used) statements.push(script.slice(start, end).trim());
+		words = [];
+		used = false;
+		depth = 0;
+	};
+	for (const m of script.matchAll(TOKEN)) {
+		if (m[1] !== undefined) continue;
+		if (m[6] === ';') {
+			// 트리거는 BEGIN … END 안에 ;가 있다. CASE도 END로 닫힌다.
+			const trigger = words[0] === 'CREATE' && (words[1] === 'TRIGGER' || words[2] === 'TRIGGER');
+			if (trigger && (depth > 0 || !words.includes('BEGIN'))) continue;
+			cut(m.index);
+			start = m.index + 1;
+			continue;
+		}
+		used = true;
+		if (m[5] !== undefined) {
+			const word = m[5].toUpperCase();
+			words.push(word);
+			if (word === 'BEGIN' || word === 'CASE') depth++;
+			else if (word === 'END') depth--;
+		}
+	}
+	cut(script.length);
+	return statements;
+}
+
+/**
+ * 마이그레이션 도구가 넣는 외래 키 끄고 켜기. 마이그레이션은 서버가 외래 키를 끈 채 실행하고 끝에 검사하므로 건너뛴다.
+ */
+export function isForeignKeySwitch(sql: string): boolean {
+	const words = tokenize(sql).map((t) => t.text.toUpperCase());
+	while (words.at(-1) === ';') words.pop();
+	return (
+		words.length === 4 &&
+		words[0] === 'PRAGMA' &&
+		['FOREIGN_KEYS', 'DEFER_FOREIGN_KEYS'].includes(words[1]) &&
+		words[2] === '=' &&
+		['ON', 'OFF', 'TRUE', 'FALSE', '0', '1'].includes(words[3])
+	);
+}
+
 function checkPragma(tokens: Token[], mode: Mode) {
 	// PRAGMA [schema.]name [= value | (argument)]
 	const rest = tokens[1]?.text === '.' ? tokens.slice(2) : tokens;

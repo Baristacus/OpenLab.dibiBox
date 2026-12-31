@@ -96,7 +96,7 @@ export async function deleteDatabase(accountId: string, name: string) {
 		const path = filePath(record);
 		systemDb().query('DELETE FROM databases WHERE id = $id').run({ id: record.id });
 		rmSync(path, { force: true });
-		rmSync(path + '.before-restore', { force: true });
+		for (const suffix of ['.before-restore', '.before-migrate', '.before-migrate.tmp']) rmSync(path + suffix, { force: true });
 		removeSidecars(path);
 	});
 }

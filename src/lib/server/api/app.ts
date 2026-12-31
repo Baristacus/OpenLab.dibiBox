@@ -4,7 +4,7 @@ import { AppError } from '../errors.ts';
 import { authenticate } from '../keys/index.ts';
 import { authenticateToken, isAccessToken } from '../oauth/index.ts';
 import { challenge } from '../oauth/http.ts';
-import { batch, exec, parseStatement, query, schema } from '../db/engine.ts';
+import { batch, exec, migrate, parseStatement, query, schema } from '../db/engine.ts';
 import { handleMcp } from '../mcp/index.ts';
 import { databaseSpec, SCALAR_OPTIONS } from './spec.ts';
 
@@ -99,6 +99,21 @@ export const app = new Elysia({ prefix: '/api' })
 					{ statements: { type: 'array', items: { type: 'object', properties: statementProperties } } },
 					['statements']
 				)
+			}
+		}
+	)
+	.post(
+		'/:account/:database/migrate',
+		({ request, params, body }) => {
+			const { record } = authWrite(request, params);
+			const sql = (body as { sql?: unknown } | null)?.sql;
+			if (typeof sql !== 'string') throw new AppError(400, 'INVALID_REQUEST', 'sql(문자열)이 필요합니다.');
+			return migrate(record, sql);
+		},
+		{
+			detail: {
+				...docs('마이그레이션 SQL 적용').detail,
+				requestBody: jsonBody({ sql: { type: 'string', example: 'ALTER TABLE todos ADD COLUMN done INTEGER;' } }, ['sql'])
 			}
 		}
 	)

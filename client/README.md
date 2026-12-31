@@ -36,7 +36,7 @@ const db = drizzleDibiBox(createClient({ url, key }), { schema });
 ```
 
 - `db.transaction()`은 쓸 수 없습니다. 대신 `db.batch([...])`를 씁니다(한 트랜잭션, 읽기 및 쓰기 키 필요).
-- `drizzle-kit push`, `migrate`는 접속하지 못합니다. `drizzle-kit generate`로 만든 SQL을 `client.batch`로 적용합니다.
+- `drizzle-kit push`, `migrate`는 접속하지 못합니다. `drizzle-kit generate`로 만든 SQL을 [`client.migrate`](#마이그레이션)로 적용합니다.
 
 ## Prisma
 
@@ -48,7 +48,7 @@ import { PrismaDibiBox } from './prisma.ts';
 const prisma = new PrismaClient({ adapter: new PrismaDibiBox(createClient({ url, key })) });
 ```
 
-`schema.prisma`의 `provider`는 `sqlite`입니다. 마이그레이션 명령은 접속하지 못하므로 SQL을 `client.batch`로 적용합니다.
+`schema.prisma`의 `provider`는 `sqlite`입니다. 마이그레이션 명령은 접속하지 못하므로 만든 SQL을 [`client.migrate`](#마이그레이션)로 적용합니다.
 
 ### 트랜잭션
 
@@ -59,6 +59,23 @@ new PrismaDibiBox(client, { transactions: 'ignore' });
 ```
 
 `'ignore'`로 두면 실행은 되지만 **원자성이 없습니다.** 중간에 실패하면 앞의 문장은 남습니다. 함께 성공해야 하는 쓰기는 `client.batch`를 쓰세요.
+
+## 마이그레이션
+
+도구가 만든 SQL 파일을 그대로 넘깁니다. 읽기 및 쓰기 키가 필요합니다.
+
+```ts
+import { readFileSync } from 'node:fs';
+
+await client.migrate(readFileSync('drizzle/0001_name.sql', 'utf8'));
+```
+
+- 파일의 문장을 한 묶음으로 실행하며, 하나라도 실패하면 전부 되돌립니다.
+- 외래 키를 끄고 실행한 뒤 참조를 검사합니다. 열 타입을 바꾸려고 테이블을 다시 만들어도 연결된 행이 지워지지 않고, 참조가 깨지면 되돌립니다. 대신 `ON DELETE CASCADE` 같은 연쇄 동작은 일어나지 않습니다. 파일 속 `PRAGMA foreign_keys`는 건너뜁니다.
+- **적용한 파일을 기록하지 않습니다.** 같은 파일을 두 번 적용하지 마세요.
+- **테이블을 다시 만들면 그 테이블의 트리거가 사라집니다.** 적용하기 전에 SQL을 읽어 보세요. 열이나 테이블을 지우는 SQL은 데이터도 지웁니다.
+- 적용 직전 상태는 데이터베이스의 "백업과 삭제" 탭에서 되돌립니다. 가장 최근 것 하나만 남습니다.
+- 마이그레이션 SQL을 `batch`로 적용하지 마세요. 테이블을 다시 만드는 SQL이면 연결된 행이 지워질 수 있습니다.
 
 ## 한계
 

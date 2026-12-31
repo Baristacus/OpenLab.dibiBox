@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Play, Plus, SquareTerminal, Table2, Trash2, Upload, Wrench } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Play, Plus, SquareTerminal, Table2, Trash2, Undo2, Upload, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -125,6 +125,7 @@
 	<!-- 액션 결과는 어느 탭에서 보냈든 보이도록 탭 밖에 둔다. -->
 	{#if form && 'message' in form}<p class="text-destructive" role="alert">{form.message}</p>{/if}
 	{#if form && 'restored' in form}<p role="status">백업에서 복원했습니다.</p>{/if}
+	{#if form && 'reverted' in form}<p role="status">마이그레이션 직전 상태로 되돌렸습니다.</p>{/if}
 
 	{#key name}
 	<Tabs.Root bind:value={tab} class="gap-4">
@@ -284,6 +285,36 @@
 					<Button type="submit" size="lg" class="h-10 w-full" disabled={!restoreItems.length}><Upload />복원</Button>
 				</form>
 			</section>
+			{#if data.migratedAt}
+				<section class={['flex flex-col gap-4 md:col-span-2', card]}>
+					<div class="flex items-center gap-3">
+						<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><Undo2 class="size-5" /></span>
+						<h2 class="text-base font-bold">마이그레이션 되돌리기</h2>
+					</div>
+					<p class="text-muted-foreground">
+						<strong title={formatTime(data.migratedAt)}>{formatAgo(data.migratedAt)}</strong> 적용한 마이그레이션의 직전 상태가 남아 있습니다. 가장 최근 것 하나만 보관합니다.
+					</p>
+					<AlertDialog.Root>
+						<AlertDialog.Trigger class={buttonVariants({ variant: 'outline', size: 'lg', class: 'h-10 w-full' })}>
+							<Undo2 />직전 상태로 되돌리기
+						</AlertDialog.Trigger>
+						<AlertDialog.Content>
+							<form method="POST" action="?/revert" {@attach enhance(withLoading())} class="grid gap-4">
+								<AlertDialog.Header>
+									<AlertDialog.Title>마이그레이션 직전 상태로 되돌릴까요?</AlertDialog.Title>
+									<AlertDialog.Description>
+										그 뒤에 쓴 데이터는 사라집니다. 지금 내용은 데이터 폴더에 .before-restore 파일로 한 벌 남습니다.
+									</AlertDialog.Description>
+								</AlertDialog.Header>
+								<AlertDialog.Footer>
+									<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
+									<AlertDialog.Action type="submit">되돌리기</AlertDialog.Action>
+								</AlertDialog.Footer>
+							</form>
+						</AlertDialog.Content>
+					</AlertDialog.Root>
+				</section>
+			{/if}
 			<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5 md:col-span-2">
 				<div class="flex items-center gap-3">
 					<span class={[tile, 'bg-destructive/10 text-destructive']}><Trash2 class="size-5" /></span>

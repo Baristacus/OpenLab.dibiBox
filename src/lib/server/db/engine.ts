@@ -1,5 +1,5 @@
 import { AppError } from '../errors.ts';
-import { checkSql, writeNotAllowed, type Mode } from '../guard/index.ts';
+import { checkSql, isForeignKeySwitch, splitScript, writeNotAllowed } from '../guard/index.ts';
 import { filePath, touchDatabase, type DbRecord } from './databases.ts';
 import { runner, type Job } from './runner.ts';
 
@@ -35,6 +35,7 @@ async function run<T>(record: DbRecord, work: Work): Promise<T> {
 		if (error instanceof AppError) throw error;
 		const { code, message } = error as { code?: string; message?: string };
 		if (code?.startsWith('SQLITE_READONLY')) throw writeNotAllowed();
+		if (code === 'FOREIGN_KEY_BROKEN') throw new AppError(400, code, `${message} 모두 되돌렸습니다.`);
 		if (code === 'TOO_MANY_ROWS')
 			throw new AppError(400, 'TOO_MANY_ROWS', `결과가 ${MAX_ROWS}행을 넘습니다. LIMIT을 쓰세요.`);
 		// SQL 오류와 이름 있는 파라미터 누락은 그대로 알려 준다.
@@ -82,6 +83,23 @@ export async function batch(record: DbRecord, statements: Statement[]) {
 	const results = await run<Written[]>(record, { kind: 'write', statements, transaction: true });
 	touchDatabase(record);
 	return { results: results.map(encodeRows) };
+}
+
+/** 마이그레이션 직전 사본. 데이터베이스마다 하나만 두고 덮어쓴다. */
+export const beforeMigratePath = (record: DbRecord) => `${filePath(record)}.before-migrate`;
+
+export async function migrate(record: DbRecord, script: string) {
+	const statements = splitScript(script).filter((sql) => !isForeignKeySwitch(sql));
+	const bad = (message: string) => new AppError(400, 'INVALID_REQUEST', message);
+	if (!statements.length || statements.length > MAX_BATCH) throw bad(`sql에는 문장이 1~${MAX_BATCH}개 있어야 합니다.`);
+	for (const sql of statements) {
+		checkSql(sql, 'write');
+		if (/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*VACUUM\b/i.test(sql))
+			throw new AppError(400, 'STATEMENT_NOT_ALLOWED', 'VACUUM은 마이그레이션에서 쓸 수 없습니다.');
+	}
+	const applied = await run<number>(record, { kind: 'migrate', statements, keep: beforeMigratePath(record) });
+	touchDatabase(record);
+	return { statements: applied };
 }
 
 /** 목록에 보여 줄 테이블 수. 사용으로 치지 않아 마지막 사용 시각은 그대로 둔다. 열 수 없으면 null. */

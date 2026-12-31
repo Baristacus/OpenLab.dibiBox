@@ -1,8 +1,9 @@
+import { statSync } from 'node:fs';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
 import { deleteDatabase, getDatabase, restoreDatabase } from '#lib/server/db/databases.ts';
-import { exec, query, schema } from '#lib/server/db/engine.ts';
+import { beforeMigratePath, exec, query, schema } from '#lib/server/db/engine.ts';
 import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib/server/keys/index.ts';
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
@@ -46,6 +47,7 @@ export const load = async ({ locals, params, url }) => {
 		page,
 		view,
 		maxUpload: bodyLimit(),
+		migratedAt: statSync(beforeMigratePath(record), { throwIfNoEntry: false })?.mtimeMs ?? null,
 		keys: listKeys(record.id),
 		grants: listGrants(record.id)
 	};
@@ -125,6 +127,16 @@ export const actions = {
 			return { restored: true };
 		});
 		return result;
+	},
+	// 마이그레이션 직전 사본으로 되돌린다. 되돌리기 전 내용은 복원과 같이 .before-restore로 남는다.
+	revert: async ({ locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		return attempt(async () => {
+			const copy = Bun.file(beforeMigratePath(record));
+			if (!(await copy.exists())) throw new AppError(404, 'NOT_FOUND', '되돌릴 사본이 없습니다.');
+			await restoreDatabase(record, await copy.bytes());
+			return { reverted: true };
+		});
 	},
 	delete: async ({ request, locals, params }) => {
 		const confirm = String((await request.formData()).get('confirm') ?? '');

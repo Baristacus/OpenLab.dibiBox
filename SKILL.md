@@ -50,6 +50,7 @@ OAuth로 연결할 수도 있다. `--header` 없이 추가한 뒤 Claude Code의
 | `POST /query` | `{sql, params}` | `{columns, rows, ms}` | 읽기, 읽기 및 쓰기 |
 | `POST /exec` | `{sql, params}` | `{changes, lastInsertId}` (`RETURNING`이면 `columns`, `rows`도) | 읽기 및 쓰기 |
 | `POST /batch` | `{statements: [{sql, params}]}` | `{results: [...]}` | 읽기 및 쓰기 |
+| `POST /migrate` | `{sql}` 여러 문장 | `{statements}` | 읽기 및 쓰기 |
 | `GET /schema` | 없음 | `{tables: [...]}` | 읽기, 읽기 및 쓰기 |
 
 `rows`는 `columns` 순서의 배열이다. 바이너리 값은 `{"$base64": "..."}`로 온다. 2^53을 넘는 정수는 `lastInsertId`를 포함해 문자열로 온다. 그런 값을 넘길 때도 문자열로 넘긴다(JSON 숫자는 정확하지 않다). 오류는 항상 `{error: {code, message}}`다.
