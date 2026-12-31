@@ -69,7 +69,7 @@ export const app = new Elysia({ prefix: '/api' })
 				...SCALAR_OPTIONS
 			} as any,
 			documentation: {
-				info: { title: 'dibiBox API', version: '0.1.1', description: '키를 Authorization: Bearer 헤더로 보냅니다.' },
+				info: { title: 'dibiBox API', version: '0.1.2', description: '키를 Authorization: Bearer 헤더로 보냅니다.' },
 				components: { securitySchemes: { key: { type: 'http', scheme: 'bearer' } } }
 			}
 		})
