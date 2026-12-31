@@ -88,6 +88,9 @@ export async function batch(record: DbRecord, statements: Statement[]) {
 /** 마이그레이션 직전 사본. 데이터베이스마다 하나만 두고 덮어쓴다. */
 export const beforeMigratePath = (record: DbRecord) => `${filePath(record)}.before-migrate`;
 
+type SchemaObject = { type: string; name: string };
+export type SchemaChanges = { created: SchemaObject[]; altered: SchemaObject[]; dropped: SchemaObject[] };
+
 export async function migrate(record: DbRecord, script: string, dryRun = false) {
 	const statements = splitScript(script).filter((sql) => !isForeignKeySwitch(sql));
 	const bad = (message: string) => new AppError(400, 'INVALID_REQUEST', message);
@@ -97,9 +100,14 @@ export async function migrate(record: DbRecord, script: string, dryRun = false) 
 		if (/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*VACUUM\b/i.test(sql))
 			throw new AppError(400, 'STATEMENT_NOT_ALLOWED', 'VACUUM은 마이그레이션에서 쓸 수 없습니다.');
 	}
-	const applied = await run<number>(record, { kind: 'migrate', statements, keep: beforeMigratePath(record), dryRun });
+	const result = await run<{ statements: number; changes: SchemaChanges }>(record, {
+		kind: 'migrate',
+		statements,
+		keep: beforeMigratePath(record),
+		dryRun
+	});
 	touchDatabase(record);
-	return { statements: applied };
+	return result;
 }
 
 /** 목록에 보여 줄 테이블 수. 사용으로 치지 않아 마지막 사용 시각은 그대로 둔다. 열 수 없으면 null. */

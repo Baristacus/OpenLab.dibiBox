@@ -46,7 +46,10 @@ PRAGMA foreign_keys=ON;`;
 
 test('rebuilding a referenced table keeps the rows that point to it, and can be undone', async () => {
 	const record = await sample('rebuild');
-	expect(await migrate(record, rebuild)).toEqual({ statements: 4 });
+	expect(await migrate(record, rebuild)).toEqual({
+		statements: 4,
+		changes: { created: [], altered: [{ type: 'table', name: 'users' }], dropped: [] }
+	});
 	expect(await one(record, 'SELECT count(*) FROM posts')).toBe(2);
 	expect(await one(record, 'SELECT typeof(age) FROM users')).toBe('integer');
 	// 평소의 쓰기에서는 외래 키가 계속 켜져 있다.
@@ -82,7 +85,10 @@ test('a dry run reports the same result without touching the database or the ear
 	await migrate(record, 'ALTER TABLE users ADD COLUMN name TEXT;');
 	const kept = await Bun.file(beforeMigratePath(record)).bytes();
 
-	expect(await migrate(record, 'DELETE FROM posts; ALTER TABLE users ADD COLUMN x;', true)).toEqual({ statements: 2 });
+	expect(await migrate(record, 'DELETE FROM posts; ALTER TABLE users ADD COLUMN x;', true)).toMatchObject({
+		statements: 2,
+		changes: { altered: [{ type: 'table', name: 'users' }] }
+	});
 	await expect(migrate(record, 'DROP TABLE users;', true)).rejects.toMatchObject({ code: 'FOREIGN_KEY_BROKEN' });
 
 	expect(await one(record, 'SELECT count(*) FROM posts')).toBe(2);
@@ -124,6 +130,18 @@ test('the exported schema rebuilds the same structure in an empty database', asy
 		(await query(of, { sql: 'SELECT type, name, sql FROM sqlite_schema ORDER BY name', params: {} })).rows;
 	expect(await objects(copy)).toEqual(await objects(record));
 	expect(await one(copy, 'SELECT count(*) FROM users')).toBe(0);
+});
+
+test('the result lists what was created and dropped, including an index lost in a rebuild', async () => {
+	const record = await sample('changes');
+	await migrate(record, 'CREATE INDEX users_age ON users(age);');
+	const script = `${rebuild.replace('PRAGMA foreign_keys=ON;', '')}
+		CREATE TABLE tags (name TEXT PRIMARY KEY);
+		CREATE VIRTUAL TABLE search USING fts5(body);`;
+	const { changes } = await migrate(record, script, true);
+	expect(changes.created).toEqual([{ type: 'table', name: 'tags' }, { type: 'table', name: 'search' }]);
+	expect(changes.altered).toEqual([{ type: 'table', name: 'users' }]);
+	expect(changes.dropped).toEqual([{ type: 'index', name: 'users_age' }]);
 });
 
 test('writes sent during a migration wait for it', async () => {

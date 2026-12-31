@@ -35,7 +35,7 @@ OAuth로 연결할 수도 있다. `--header` 없이 추가한 뒤 Claude Code의
 
 ## 구조 바꾸기
 
-여러 문장은 `migrate` 도구나 `POST /migrate`로 한 번에 적용한다. 하나라도 실패하면 전부 되돌아간다. SQL 전체를 사용자에게 보여 주고 확인받은 뒤에 적용한다. `migrate`에 `dryRun: true`를 넣으면 데이터베이스를 바꾸지 않고 사본에서 먼저 시험한다.
+여러 문장은 `migrate` 도구나 `POST /migrate`로 한 번에 적용한다. 하나라도 실패하면 전부 되돌아간다. SQL 전체를 사용자에게 보여 주고 확인받은 뒤에 적용한다. `migrate`에 `dryRun: true`를 넣으면 데이터베이스를 바꾸지 않고 사본에서 먼저 시험한다. 결과의 `changes`(`created`, `altered`, `dropped`)로 생기고, 정의가 바뀌고, 없어지는 테이블·인덱스·뷰·트리거를 확인한다. 뜻하지 않은 것이 `dropped`에 있으면 적용하지 않는다. 데이터 변화는 담지 않는다.
 
 SQLite는 열의 타입, 순서, 제약을 바꾸려면 테이블을 다시 만들어야 한다.
 
@@ -63,7 +63,7 @@ SQLite는 열의 타입, 순서, 제약을 바꾸려면 테이블을 다시 만�
 | `POST /query` | `{sql, params}` | `{columns, rows, ms}` | 읽기, 읽기 및 쓰기 |
 | `POST /exec` | `{sql, params}` | `{changes, lastInsertId}` (`RETURNING`이면 `columns`, `rows`도) | 읽기 및 쓰기 |
 | `POST /batch` | `{statements: [{sql, params}]}` | `{results: [...]}` | 읽기 및 쓰기 |
-| `POST /migrate` | `{sql}` 여러 문장 | `{statements}` | 읽기 및 쓰기 |
+| `POST /migrate` | `{sql}` 여러 문장 | `{statements, changes}` | 읽기 및 쓰기 |
 | `GET /schema` | 없음 | `{tables: [...]}` | 읽기, 읽기 및 쓰기 |
 
 `rows`는 `columns` 순서의 배열이다. 바이너리 값은 `{"$base64": "..."}`로 온다. 2^53을 넘는 정수는 `lastInsertId`를 포함해 문자열로 온다. 그런 값을 넘길 때도 문자열로 넘긴다(JSON 숫자는 정확하지 않다). 오류는 항상 `{error: {code, message}}`다.

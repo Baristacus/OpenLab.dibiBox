@@ -110,9 +110,31 @@ const work = {
 				statement.finalize();
 			}
 		};
+		// 테이블, 인덱스, 뷰, 트리거의 적용 전후를 견준다. 데이터가 바뀐 것은 담지 않는다.
+		// 가상 테이블이 스스로 만드는 테이블은 뺀다.
+		const objects = (db) =>
+			new Map(
+				db
+					.query(
+						"SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\' " +
+							"AND name NOT IN (SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'shadow')"
+					)
+					.all()
+					.map(({ type, name, sql }) => [type + '\0' + name, { type, name, sql }])
+			);
+		const diff = (old, now) => {
+			const changes = { created: [], altered: [], dropped: [] };
+			for (const [key, { type, name, sql }] of now) {
+				if (!old.has(key)) changes.created.push({ type, name });
+				else if (old.get(key).sql !== sql) changes.altered.push({ type, name });
+			}
+			for (const [key, { type, name }] of old) if (!now.has(key)) changes.dropped.push({ type, name });
+			return changes;
+		};
 		const apply = (db) =>
 			db.transaction(() => {
 				const before = broken(db);
+				const old = objects(db);
 				statements.forEach((sql, i) => {
 					try {
 						one(db, sql);
@@ -124,29 +146,31 @@ const work = {
 					if (count > (before.get(key) ?? 0))
 						throw Object.assign(new Error(key + ' 참조가 ' + count + '건 깨집니다.'), { code: 'FOREIGN_KEY_BROKEN' });
 				}
+				return diff(old, objects(db));
 			}).immediate();
 		const temp = keep + (dryRun ? '.dryrun' : '.tmp');
 		const clear = () => ['', '-wal', '-shm', '-journal'].forEach((suffix) => rmSync(temp + suffix, { force: true }));
 		clear();
 		db.query('VACUUM INTO $temp').run({ temp });
 		chmodSync(temp, 0o600);
+		let changes;
 		try {
 			if (dryRun) {
 				const copy = new Database(temp, { readwrite: true, strict: true, safeIntegers: true });
 				try {
-					apply(copy);
+					changes = apply(copy);
 				} finally {
 					copy.close();
 				}
 			} else {
-				apply(db);
+				changes = apply(db);
 				// 성공했을 때만 직전 사본을 바꾼다.
 				renameSync(temp, keep);
 			}
 		} finally {
 			clear();
 		}
-		return statements.length;
+		return { statements: statements.length, changes };
 	},
 	count(db) {
 		return db

@@ -123,7 +123,11 @@ export function createClient({ url, key, fetch: send = fetch }: Options) {
 		 * 마이그레이션 SQL(drizzle-kit, Prisma가 만든 파일 그대로)을 한 번에 적용합니다. 실패하거나 외래 키 참조가
 		 * 깨지면 전부 되돌립니다. 적용 직전 상태는 관리 화면에서 되돌릴 수 있습니다. 같은 파일을 두 번 적용하지 마세요.
 		 */
-		migrate: (sql: string) => call<{ statements: number }>('migrate', { sql }),
+		migrate: (sql: string) =>
+			call<{ statements: number; changes: Record<'created' | 'altered' | 'dropped', { type: string; name: string }[]> }>(
+				'migrate',
+				{ sql }
+			),
 		schema: () => call<{ tables: { name: string; type: string; sql: string }[] }>('schema')
 	};
 }
