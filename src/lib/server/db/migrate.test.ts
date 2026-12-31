@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isForeignKeySwitch, splitScript } from '../guard/index.ts';
 import { createDatabase, deleteDatabase, restoreDatabase, type DbRecord } from './databases.ts';
-import { batch, beforeMigratePath, exec, migrate, query } from './engine.ts';
+import { batch, beforeMigratePath, exec, migrate, query, schemaSql } from './engine.ts';
 import { closeSystemDb, systemDb } from './system.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'dibibox-migrate-'));
@@ -98,6 +98,32 @@ CREATE TRIGGER t AFTER INSERT ON posts BEGIN SELECT 1 AS begin; END; COMMIT; DEL
 	await expect(migrate(record, sql)).rejects.toThrow('한 문장');
 	expect(await one(record, 'SELECT count(*) FROM posts')).toBe(2);
 	expect(await one(record, 'SELECT count(*) FROM users')).toBe(1);
+});
+
+test('the exported schema rebuilds the same structure in an empty database', async () => {
+	const record = await sample('export');
+	await migrate(
+		record,
+		`CREATE INDEX posts_user ON posts(user_id);
+		CREATE VIEW base AS SELECT id FROM users;
+		CREATE VIEW "위 뷰" AS SELECT id FROM base;
+		DROP VIEW base;
+		CREATE VIEW base AS SELECT id, age FROM users;
+		CREATE TRIGGER touched AFTER INSERT ON posts BEGIN UPDATE users SET age = CASE WHEN 1 THEN age END; END;
+		CREATE VIRTUAL TABLE search USING fts5(body);
+		CREATE TABLE "order" (id INTEGER PRIMARY KEY AUTOINCREMENT, note TEXT -- 설명
+		);`
+	);
+	const sql = await schemaSql(record);
+	expect(sql).not.toContain('INSERT INTO users');
+	expect(sql).not.toContain('search_data');
+
+	const copy = createDatabase({ id: '1', name: 'tester' }, 'exported');
+	await migrate(copy, sql);
+	const objects = async (of: DbRecord) =>
+		(await query(of, { sql: 'SELECT type, name, sql FROM sqlite_schema ORDER BY name', params: {} })).rows;
+	expect(await objects(copy)).toEqual(await objects(record));
+	expect(await one(copy, 'SELECT count(*) FROM users')).toBe(0);
 });
 
 test('writes sent during a migration wait for it', async () => {

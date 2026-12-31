@@ -119,3 +119,41 @@ export async function schema(record: DbRecord) {
 	touchDatabase(record);
 	return { tables };
 }
+
+/**
+ * 데이터 없이 구조만 담은 SQL. 빈 데이터베이스의 /migrate에 그대로 넣을 수 있게 테이블, 인덱스, 뷰, 트리거 순서로 둔다.
+ * 가상 테이블(FTS 등)이 스스로 만드는 테이블은 담지 않는다.
+ */
+export async function schemaSql(record: DbRecord) {
+	const { rows } = await run<{ rows: [string, string, string][] }>(record, {
+		kind: 'query',
+		sql: `SELECT type, name, sql FROM sqlite_schema
+			WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+				AND name NOT IN (SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'shadow')
+			ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, rowid`,
+		params: {},
+		maxRows: MAX_ROWS
+	});
+	touchDatabase(record);
+
+	// 다른 뷰를 읽는 뷰는 그 뷰 뒤에 만들어야 한다. 다시 만든 뷰는 순서가 뒤로 밀려 있을 수 있다.
+	const views = rows.filter(([type]) => type === 'view');
+	const ordered: typeof views = [];
+	const add = (view: (typeof views)[number], seen = new Set<string>()) => {
+		const [, name, sql] = view;
+		if (ordered.includes(view) || seen.has(name)) return;
+		seen.add(name);
+		for (const other of views) {
+			const word = new RegExp(`(?<![\\p{L}\\p{N}_])${other[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'iu');
+			if (other !== view && word.test(sql)) add(other, seen);
+		}
+		ordered.push(view);
+	};
+	views.forEach((view) => add(view));
+	const first = rows.findIndex(([type]) => type === 'view');
+	if (first >= 0) rows.splice(first, views.length, ...ordered);
+
+	// 끝이 -- 주석이면 세미콜론이 주석에 묻히지 않게 줄을 바꾼다.
+	const statements = rows.map(([, , sql]) => (/--[^\n]*$/.test(sql) ? `${sql}\n;` : `${sql};`));
+	return [`-- dibiBox 구조 SQL: ${record.name} (데이터는 없음)`, ...statements].join('\n\n') + '\n';
+}

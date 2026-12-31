@@ -157,6 +157,7 @@
 							</a>
 						{/each}
 						<Button size="sm" variant="outline" class="shrink-0 lg:mt-1" onclick={newTable}><Plus />새 테이블</Button>
+						<Button size="sm" variant="ghost" class="shrink-0" href="/databases/{data.database.name}/schema" download><Download />구조 SQL</Button>
 					</nav>
 
 					<section class={['flex min-w-0 flex-col gap-3', card]}>

@@ -59,6 +59,7 @@ const pages = [
 	['/(admin)/settings/backups/[name]', '/settings/backups/a.tar.gz'],
 	['/(admin)/settings/register', '/settings/register'],
 	['/(admin)/databases/[name]/keys', '/databases/main/keys'],
+	['/(admin)/databases/[name]/schema', '/databases/main/schema'],
 	['/(admin)/storage/[name]/keys', '/storage/photos/keys']
 ] as const;
 
