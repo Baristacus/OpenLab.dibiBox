@@ -9,6 +9,7 @@
 	let { open = $bindable(false) }: { open?: boolean } = $props();
 	const uid = $props.id();
 	let message = $state('');
+	let nameValid = $state(false);
 </script>
 
 <!-- 사이드바와 데이터베이스 목록에서 함께 쓴다. 어느 화면에서 열어도 /databases 의 액션으로 보낸다. -->
@@ -35,11 +36,11 @@
 		>
 			<div class="grid gap-2">
 				<Label for="{uid}-name">이름</Label>
-				<NameInput kind="database" id="{uid}-name" name="name" autocomplete="off" placeholder="예: blog" autocapitalize="none" required />
+				<NameInput kind="database" bind:valid={nameValid} id="{uid}-name" name="name" autocomplete="off" placeholder="예: blog" autocapitalize="none" required />
 			</div>
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
-				<Button type="submit">만들기</Button>
+				<Button type="submit" disabled={!nameValid}>만들기</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

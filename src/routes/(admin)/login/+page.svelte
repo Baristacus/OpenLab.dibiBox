@@ -14,6 +14,7 @@
 	let { data, form } = $props();
 	let pending = $state(false);
 	let passkeyError = $state('');
+	let nameValid = $state(false);
 
 	async function loginWithPasskey() {
 		pending = true;
@@ -50,6 +51,7 @@
 				<NameInput
 					kind="account"
 					check={data.setup}
+					bind:valid={nameValid}
 					id="name"
 					name="name"
 					autocomplete="username"
@@ -80,7 +82,7 @@
 				</div>
 			{/if}
 			{#if form?.message}<p class="text-sm text-destructive" role="alert">{form.message}</p>{/if}
-			<Button type="submit">{data.setup ? '계정 만들기' : '로그인'}</Button>
+			<Button type="submit" disabled={data.setup && !nameValid}>{data.setup ? '계정 만들기' : '로그인'}</Button>
 		</form>
 			{#if data.passkey}
 				<div class="mt-4 grid gap-2 border-t pt-4">

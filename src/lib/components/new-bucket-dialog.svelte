@@ -11,6 +11,7 @@
 	let { open = $bindable(false), garage }: { open?: boolean; /** Garage에도 만들 수 있는지 */ garage: boolean } = $props();
 	const uid = $props.id();
 	let message = $state('');
+	let nameValid = $state(false);
 </script>
 
 <!-- 사이드바와 파일 저장소 목록에서 함께 쓴다. 어느 화면에서 열어도 /storage 의 액션으로 보낸다. -->
@@ -46,7 +47,7 @@
 			{/if}
 			<div class="grid gap-2">
 				<Label for="{uid}-bucket-name">이름</Label>
-				<NameInput kind="bucket" id="{uid}-bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />
+				<NameInput kind="bucket" bind:valid={nameValid} id="{uid}-bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />
 			</div>
 			<div class="grid gap-2">
 				<Label for="{uid}-bucket-max-size">용량 제한(GB)</Label>
@@ -55,7 +56,7 @@
 			</div>
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
-				<Button type="submit">만들기</Button>
+				<Button type="submit" disabled={!nameValid}>만들기</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
