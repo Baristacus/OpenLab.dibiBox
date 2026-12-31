@@ -10,7 +10,7 @@ import { AppError } from '../errors.ts';
 export type Job = { path: string } & (
 	| { kind: 'query'; sql: string; params: object; maxRows: number }
 	| { kind: 'write'; statements: { sql: string; params: object }[]; transaction: boolean }
-	| { kind: 'migrate'; statements: string[]; keep: string }
+	| { kind: 'migrate'; statements: string[]; keep: string; dryRun: boolean }
 	| { kind: 'count' }
 	| { kind: 'schema' }
 );
@@ -87,8 +87,9 @@ const work = {
 	},
 	// 테이블을 다시 만드는 변경을 안전하게 적용한다. 외래 키를 끈 연결이라 옛 테이블을 지워도 연결된 행이 지워지지 않으며,
 	// 끝에 참조가 새로 깨졌는지 검사해 깨졌으면 전부 되돌린다.
-	migrate(db, { statements, keep }) {
-		const broken = () => {
+	// 시험 실행은 같은 일을 사본에서 하고 버린다. 원본과 직전 사본은 그대로다.
+	migrate(db, { statements, keep, dryRun }) {
+		const broken = (db) => {
 			const counts = new Map();
 			for (const { table, parent } of db.query('PRAGMA foreign_key_check').all()) {
 				const key = table + ' → ' + parent;
@@ -96,29 +97,54 @@ const work = {
 			}
 			return counts;
 		};
-		const temp = keep + '.tmp';
-		rmSync(temp, { force: true });
-		db.query('VACUUM INTO $temp').run({ temp });
-		chmodSync(temp, 0o600);
-		try {
+		// SQLite가 문장 하나로 읽은 만큼만 실행한다. run()은 뒤에 붙은 문장까지 실행해,
+		// 그 안의 COMMIT이 묶음을 끝내 버릴 수 있다.
+		const one = (db, sql) => {
+			const statement = db.prepare(sql);
+			try {
+				const read = statement.toString();
+				if (!sql.startsWith(read) || sql.slice(read.length).replace(/--[^\n]*|\/\*[\s\S]*?(\*\/|$)|[\s;]/g, ''))
+					throw new Error('한 문장으로 읽을 수 없습니다. 트리거 안의 begin, end 같은 이름과 파라미터를 확인하세요.');
+				statement.run();
+			} finally {
+				statement.finalize();
+			}
+		};
+		const apply = (db) =>
 			db.transaction(() => {
-				const before = broken();
+				const before = broken(db);
 				statements.forEach((sql, i) => {
 					try {
-						db.run(sql);
+						one(db, sql);
 					} catch (error) {
 						throw Object.assign(new Error((i + 1) + '번째 문장에서 실패했습니다: ' + error.message), { code: error.code });
 					}
 				});
-				for (const [key, count] of broken()) {
+				for (const [key, count] of broken(db)) {
 					if (count > (before.get(key) ?? 0))
 						throw Object.assign(new Error(key + ' 참조가 ' + count + '건 깨집니다.'), { code: 'FOREIGN_KEY_BROKEN' });
 				}
 			}).immediate();
-			// 성공했을 때만 직전 사본을 바꾼다.
-			renameSync(temp, keep);
+		const temp = keep + (dryRun ? '.dryrun' : '.tmp');
+		const clear = () => ['', '-wal', '-shm', '-journal'].forEach((suffix) => rmSync(temp + suffix, { force: true }));
+		clear();
+		db.query('VACUUM INTO $temp').run({ temp });
+		chmodSync(temp, 0o600);
+		try {
+			if (dryRun) {
+				const copy = new Database(temp, { readwrite: true, strict: true, safeIntegers: true });
+				try {
+					apply(copy);
+				} finally {
+					copy.close();
+				}
+			} else {
+				apply(db);
+				// 성공했을 때만 직전 사본을 바꾼다.
+				renameSync(temp, keep);
+			}
 		} finally {
-			rmSync(temp, { force: true });
+			clear();
 		}
 		return statements.length;
 	},

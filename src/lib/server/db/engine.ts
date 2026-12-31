@@ -88,7 +88,7 @@ export async function batch(record: DbRecord, statements: Statement[]) {
 /** 마이그레이션 직전 사본. 데이터베이스마다 하나만 두고 덮어쓴다. */
 export const beforeMigratePath = (record: DbRecord) => `${filePath(record)}.before-migrate`;
 
-export async function migrate(record: DbRecord, script: string) {
+export async function migrate(record: DbRecord, script: string, dryRun = false) {
 	const statements = splitScript(script).filter((sql) => !isForeignKeySwitch(sql));
 	const bad = (message: string) => new AppError(400, 'INVALID_REQUEST', message);
 	if (!statements.length || statements.length > MAX_BATCH) throw bad(`sql에는 문장이 1~${MAX_BATCH}개 있어야 합니다.`);
@@ -97,7 +97,7 @@ export async function migrate(record: DbRecord, script: string) {
 		if (/^(\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*VACUUM\b/i.test(sql))
 			throw new AppError(400, 'STATEMENT_NOT_ALLOWED', 'VACUUM은 마이그레이션에서 쓸 수 없습니다.');
 	}
-	const applied = await run<number>(record, { kind: 'migrate', statements, keep: beforeMigratePath(record) });
+	const applied = await run<number>(record, { kind: 'migrate', statements, keep: beforeMigratePath(record), dryRun });
 	touchDatabase(record);
 	return { statements: applied };
 }

@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
 import { AppError } from '../errors.ts';
-import { exec, parseStatement, query, schema } from '../db/engine.ts';
+import { exec, migrate, parseStatement, query, schema } from '../db/engine.ts';
 import type { DbRecord } from '../db/databases.ts';
 import type { Permission } from '../keys/index.ts';
 import { guide, instructions } from './guide.ts';
@@ -73,6 +73,30 @@ function createServer(record: DbRecord, permission: Permission) {
 			'execute',
 			{ description: '쓰기 SQL 실행 (INSERT, UPDATE, DELETE, CREATE 등)', inputSchema: statementInput, annotations: { destructiveHint: true } },
 			(input) => reply(() => exec(record, parseStatement(input)))
+		);
+		// 되돌리기는 그 뒤에 쌓인 데이터를 지울 수 있어 도구로 주지 않는다.
+		server.registerTool(
+			'migrate',
+			{
+				description:
+					'여러 문장이 든 SQL로 구조를 한 번에 바꾼다. 하나라도 실패하면 전부 되돌린다. ' +
+					'실행하기 전에 SQL 전문을 사용자에게 보여 주고 확인받는다. 먼저 dryRun: true로 사본에서 시험할 수 있다. ' +
+					'직전 상태는 데이터베이스마다 하나만 남아 성공할 때마다 덮어쓰므로, 한 작업의 변경은 한 번에 모아 보낸다. ' +
+					'적용 기록이 없으니 같은 SQL을 두 번 보내지 않는다.',
+				inputSchema: {
+					sql: z.string().describe('세미콜론으로 나눈 SQL 문장들. 파라미터는 쓰지 않는다.'),
+					dryRun: z.boolean().optional().describe('true면 사본에서 실행해 결과만 확인하고 데이터베이스는 바꾸지 않는다.')
+				},
+				annotations: { destructiveHint: true }
+			},
+			({ sql, dryRun = false }) =>
+				reply(async () => ({
+					...(await migrate(record, sql, dryRun)),
+					applied: !dryRun,
+					note: dryRun
+						? '사본에서 시험했고 데이터베이스는 바뀌지 않았습니다.'
+						: '직전 상태를 하나 남겼습니다. 되돌리기는 사용자가 관리 화면의 "백업과 삭제" 탭에서 합니다. 다음 migrate가 이 사본을 덮어씁니다.'
+				}))
 		);
 	}
 	return server;

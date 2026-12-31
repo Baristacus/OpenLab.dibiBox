@@ -161,7 +161,7 @@ describe('MCP', () => {
 		const names = async (key: string) =>
 			(await rpc(key, 'tools/list')).body.result.tools.map((t: { name: string }) => t.name);
 		expect(await names(ro)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query']);
-		expect(await names(rw)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query', 'execute']);
+		expect(await names(rw)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query', 'execute', 'migrate']);
 		const denied = await rpc(ro, 'tools/call', { name: 'execute', arguments: { sql: 'DELETE FROM t' } });
 		expect(denied.body.result?.isError ?? !!denied.body.error).toBe(true);
 	});
@@ -194,6 +194,20 @@ describe('MCP', () => {
 		expect(file).toContain('https://db.example.com/api/tester/main/mcp');
 		expect(file).not.toContain('계정명');
 		expect(file).not.toContain('127.0.0.1');
+	});
+
+	test('migrate applies several statements, and a dry run leaves the database as it was', async () => {
+		const tool = async (key: string, name: string, args: object) =>
+			(await rpc(key, 'tools/call', { name, arguments: args })).body;
+		const tables = async () => (await tool(rw, 'list_tables', {})).result.content[0].text;
+		const sql = 'CREATE TABLE m1 (id INTEGER PRIMARY KEY); CREATE TABLE m2 (id INTEGER);';
+		const denied = await tool(ro, 'migrate', { sql });
+		expect(denied.result?.isError ?? !!denied.error).toBe(true);
+		const tried = (await tool(rw, 'migrate', { sql, dryRun: true })).result;
+		expect(JSON.parse(tried.content[0].text)).toMatchObject({ statements: 2, applied: false });
+		expect(await tables()).not.toContain('m1');
+		expect((await tool(rw, 'migrate', { sql })).result.content[0].text).toContain('"applied":true');
+		expect(await tables()).toContain('m2');
 	});
 
 	test('query is read-only and execute follows the /exec rules', async () => {

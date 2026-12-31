@@ -1,6 +1,6 @@
 ---
 name: dibibox
-description: dibiBox에 있는 SQLite DB의 구조를 파악하고 안전하게 조회·수정한다. dibiBox MCP 도구(list_tables, describe_table, query, execute)나 HTTP API로 데이터를 다룰 때 사용한다.
+description: dibiBox에 있는 SQLite DB의 구조를 파악하고 안전하게 조회·수정한다. dibiBox MCP 도구(list_tables, describe_table, query, execute, migrate)나 HTTP API로 데이터를 다룰 때 사용한다.
 ---
 
 # dibiBox 사용 안내
@@ -24,7 +24,7 @@ OAuth로 연결할 수도 있다. `--header` 없이 추가한 뒤 Claude Code의
 1. `list_tables`로 테이블과 뷰를 확인한다.
 2. 쓸 테이블마다 `describe_table`로 열, 외래 키, 생성문을 확인한다. 열 이름을 추측하지 않는다.
 3. `query`로 읽는다. 처음에는 `LIMIT`을 붙인다.
-4. 바꿔야 할 때만 `execute`를 쓴다(읽기 및 쓰기 키일 때만 보인다).
+4. 바꿔야 할 때만 `execute`를 쓴다. 여러 문장으로 구조를 바꿀 때는 `migrate`를 쓴다(둘 다 읽기 및 쓰기 키일 때만 보인다).
 
 ## 안전하게 쓰기
 
@@ -35,17 +35,20 @@ OAuth로 연결할 수도 있다. `--header` 없이 추가한 뒤 Claude Code의
 
 ## 구조 바꾸기
 
+여러 문장은 `migrate` 도구나 `POST /migrate`로 한 번에 적용한다. 하나라도 실패하면 전부 되돌아간다. SQL 전체를 사용자에게 보여 주고 확인받은 뒤에 적용한다. `migrate`에 `dryRun: true`를 넣으면 데이터베이스를 바꾸지 않고 사본에서 먼저 시험한다.
+
 SQLite는 열의 타입, 순서, 제약을 바꾸려면 테이블을 다시 만들어야 한다.
 
 - **`execute`나 `/batch`로 테이블을 다시 만들지 않는다.** 기존 테이블을 `DROP`할 때 `ON DELETE CASCADE`로 연결된 다른 테이블의 행이 함께 지워질 수 있다. 다른 테이블이 참조하는 테이블은 `DROP`만 해도 마찬가지다.
-- 다시 만들어야 하면 SQL 전체를 작성해 사용자에게 보여 주고, 확인받은 뒤 `POST /migrate`로 적용한다. 읽기 및 쓰기 키가 필요하다. MCP에는 이 기능의 도구가 없으니 HTTP로 부르거나 사용자에게 적용을 맡긴다.
+- 다시 만들어야 하면 `migrate`로 적용한다. 읽기 및 쓰기 키가 필요하다.
 - 다시 만든 테이블의 인덱스와 트리거는 SQL에 다시 만드는 문장이 있어야 남는다. `query`로 `SELECT type, name, sql FROM sqlite_master WHERE tbl_name = $name`을 실행해 확인한다.
 - 같은 SQL을 두 번 보내지 않는다. 적용한 기록이 남지 않는다.
+- 직전 상태는 하나만 남고 적용에 성공할 때마다 덮어쓴다. 한 작업의 변경은 한 번에 모아 보낸다.
 - 실패하거나 외래 키 참조가 깨지면 전부 되돌아간다. 성공한 뒤에 되돌리는 것은 사용자가 관리 화면의 "백업과 삭제" 탭에서 한다.
 
 ## 제한
 
-- 한 번에 문장 하나만 실행한다. 여러 문장을 묶으려면 HTTP `/batch`를 쓴다.
+- `query`와 `execute`는 한 번에 문장 하나만 실행한다. 데이터를 바꾸는 여러 문장은 HTTP `/batch`로, 구조 변경은 `migrate`로 묶는다.
 - `query`는 항상 읽기 전용이다.
 - `ATTACH`, `DETACH`, `VACUUM INTO`, 확장 불러오기, 트랜잭션 문장(`BEGIN` 등), 설정을 바꾸는 `PRAGMA`는 쓸 수 없다.
 - 결과는 10,000행까지다. 넘으면 오류가 난다.

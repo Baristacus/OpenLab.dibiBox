@@ -77,6 +77,29 @@ test('a failed or reference-breaking migration changes nothing and keeps the ear
 	expect(existsSync(beforeMigratePath(record))).toBe(false);
 });
 
+test('a dry run reports the same result without touching the database or the earlier copy', async () => {
+	const record = await sample('dryrun');
+	await migrate(record, 'ALTER TABLE users ADD COLUMN name TEXT;');
+	const kept = await Bun.file(beforeMigratePath(record)).bytes();
+
+	expect(await migrate(record, 'DELETE FROM posts; ALTER TABLE users ADD COLUMN x;', true)).toEqual({ statements: 2 });
+	await expect(migrate(record, 'DROP TABLE users;', true)).rejects.toMatchObject({ code: 'FOREIGN_KEY_BROKEN' });
+
+	expect(await one(record, 'SELECT count(*) FROM posts')).toBe(2);
+	expect(await one(record, "SELECT count(*) FROM pragma_table_info('users') WHERE name = 'x'")).toBe(0);
+	expect(await Bun.file(beforeMigratePath(record)).bytes()).toEqual(kept);
+	expect(existsSync(beforeMigratePath(record) + '.dryrun')).toBe(false);
+});
+
+test('statements hidden behind a trigger body cannot end the migration early', async () => {
+	const record = await sample('hidden');
+	const sql = `DELETE FROM posts;
+CREATE TRIGGER t AFTER INSERT ON posts BEGIN SELECT 1 AS begin; END; COMMIT; DELETE FROM users; SELECT CASE 1 WHEN 1 THEN 2 END`;
+	await expect(migrate(record, sql)).rejects.toThrow('한 문장');
+	expect(await one(record, 'SELECT count(*) FROM posts')).toBe(2);
+	expect(await one(record, 'SELECT count(*) FROM users')).toBe(1);
+});
+
 test('writes sent during a migration wait for it', async () => {
 	const record = await sample('busy');
 	const work = [
