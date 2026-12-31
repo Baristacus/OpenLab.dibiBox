@@ -5,7 +5,7 @@
 <h1 align="center">dibiBox (디비박스)</h1>
 
 <p align="center">
-	<a href="https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases"><img src="docs/badges/version.svg" alt="버전 0.1.2"></a>
+	<a href="https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases"><img src="docs/badges/version.svg" alt="버전 0.1.3"></a>
 	<a href="LICENSE"><img src="docs/badges/license.svg" alt="MIT 라이선스"></a>
 	<a href="https://bun.com"><img src="docs/badges/bun.svg" alt="Bun 1.4 이상"></a>
 	<img src="docs/badges/platform.svg" alt="macOS, Linux, Windows">
@@ -43,8 +43,8 @@ https://git.baristacus.kr/Baristacus/OpenLab.dibiBox 의 INSTALL.md를 읽고 di
 macOS와 Linux:
 
 ```bash
-unzip dibibox-0.1.2.zip
-cd dibibox-0.1.2
+unzip dibibox-0.1.3.zip
+cd dibibox-0.1.3
 cp .env.example .env
 bun run start
 ```
@@ -52,8 +52,8 @@ bun run start
 윈도우(PowerShell):
 
 ```powershell
-Expand-Archive dibibox-0.1.2.zip .
-cd dibibox-0.1.2
+Expand-Archive dibibox-0.1.3.zip .
+cd dibibox-0.1.3
 copy .env.example .env
 bun run start
 ```
