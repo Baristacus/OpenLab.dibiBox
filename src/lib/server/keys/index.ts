@@ -1,4 +1,5 @@
 import { AppError } from '../errors.ts';
+import { seal, unseal } from '../secrets.ts';
 import { newId, systemDb } from '../db/system.ts';
 import type { DbRecord } from '../db/databases.ts';
 
@@ -13,6 +14,8 @@ export interface KeyRecord {
 	created_at: number;
 	last_used_at: number | null;
 	revoked_at: number | null;
+	/** 원문을 다시 볼 수 있는지. 이 기능 전에 발급한 키는 해시만 있어 볼 수 없다. */
+	revealable?: number;
 }
 
 export function hashToken(token: string) {
@@ -26,7 +29,8 @@ export function randomToken() {
 export function listKeys(databaseId: string) {
 	return systemDb()
 		.query(
-			`SELECT id, database_id, label, key_prefix, permission, created_at, last_used_at, revoked_at
+			`SELECT id, database_id, label, key_prefix, permission, created_at, last_used_at, revoked_at,
+			        key_sealed IS NOT NULL AS revealable
 			 FROM api_keys WHERE database_id = $databaseId ORDER BY revoked_at IS NOT NULL, id DESC`
 		)
 		.all({ databaseId }) as KeyRecord[];
@@ -40,7 +44,7 @@ export function countKeys(databaseId: string) {
 	return row.total;
 }
 
-/** 원문은 여기서 한 번만 돌려주고, 저장은 해시로만 한다. */
+/** 인증에는 해시를 쓰고, 관리 화면에서 다시 보여 줄 암호화 사본을 함께 둔다. */
 export function issueKey(databaseId: string, label: string, permission: Permission): string {
 	const name = label.trim();
 	if (!name || name.length > 60) throw new AppError(400, 'INVALID_LABEL', '키 이름은 1~60자로 입력합니다.');
@@ -48,22 +52,32 @@ export function issueKey(databaseId: string, label: string, permission: Permissi
 	const key = `dbx_${permission}_${randomToken()}`;
 	systemDb()
 		.query(
-			`INSERT INTO api_keys (id, database_id, label, key_prefix, key_hash, permission, created_at)
-			 VALUES ($id, $databaseId, $label, $prefix, $hash, $permission, $now)`
+			`INSERT INTO api_keys (id, database_id, label, key_prefix, key_hash, key_sealed, permission, created_at)
+			 VALUES ($id, $databaseId, $label, $prefix, $hash, $sealed, $permission, $now)`
 		)
-		.run({ id: newId(), databaseId, label: name, prefix: key.slice(0, 12), hash: hashToken(key), permission, now: Date.now() });
+		.run({ id: newId(), databaseId, label: name, prefix: key.slice(0, 12), hash: hashToken(key), sealed: seal(key), permission, now: Date.now() });
 	return key;
 }
 
 export function revokeKey(databaseId: string, keyId: string): KeyRecord {
 	const row = systemDb()
 		.query(
-			`UPDATE api_keys SET revoked_at = $now
+			`UPDATE api_keys SET revoked_at = $now, key_sealed = NULL
 			 WHERE id = $keyId AND database_id = $databaseId AND revoked_at IS NULL RETURNING *`
 		)
 		.get({ now: Date.now(), keyId, databaseId }) as KeyRecord | null;
 	if (!row) throw new AppError(404, 'KEY_NOT_FOUND', '키를 찾을 수 없거나 이미 폐기되었습니다.');
 	return row;
+}
+
+/** 폐기하지 않은 키의 원문. 부르기 전에 비밀번호 확인을 거쳐야 한다. */
+export function revealKey(databaseId: string, keyId: string) {
+	const row = systemDb()
+		.query('SELECT key_sealed FROM api_keys WHERE id = $keyId AND database_id = $databaseId AND revoked_at IS NULL')
+		.get({ keyId, databaseId }) as { key_sealed: string | null } | null;
+	if (!row) throw new AppError(404, 'KEY_NOT_FOUND', '키를 찾을 수 없거나 이미 폐기되었습니다.');
+	if (!row.key_sealed) throw new AppError(404, 'KEY_NOT_STORED', '예전에 발급한 키는 다시 볼 수 없습니다. 재발급하면 볼 수 있습니다.');
+	return unseal(row.key_sealed);
 }
 
 export function reissueKey(databaseId: string, keyId: string): string {

@@ -5,6 +5,7 @@
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import FilesPanel from './files-panel.svelte';
 	import { copyText } from '#lib/clipboard.js';
+	import SecretField from '#lib/components/secret-field.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -126,7 +127,10 @@
 			{#if settings}
 				<section class="flex shrink-0 flex-col gap-3 rounded-2xl border border-brand-orange bg-card p-5">
 					<h2 class="text-base font-bold">새 키</h2>
-					<p>비밀키는 지금 한 번만 보입니다. 앱의 설정에 옮겨 두세요.</p>
+					<p>
+						앱의 설정에 옮겨 두세요.
+						{bucket.storage === 'local' ? '비밀키는 아래 목록에서 비밀번호를 확인하고 다시 볼 수 있습니다.' : '비밀키는 지금 한 번만 보입니다.'}
+					</p>
 					<pre class="overflow-auto rounded-lg bg-muted p-3 text-xs">{settings}</pre>
 					<Button size="sm" class="self-start" onclick={() => copy(settings, '접속 설정')}>
 						{#if copied === settings}<Check />복사했습니다{:else}<Copy />복사{/if}
@@ -147,7 +151,7 @@
 							<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
 								<span class="flex min-w-40 flex-1 flex-col gap-0.5">
 									<span class="truncate font-bold" title={key.name}>{key.name}</span>
-									<code class="truncate text-xs text-muted-foreground">{key.id}</code>
+									{#if bucket.storage === 'garage'}<code class="truncate text-xs text-muted-foreground">{key.id}</code>{/if}
 								</span>
 								<span class="text-xs text-muted-foreground">
 									{key.write ? (key.read ? '읽기 및 쓰기' : '쓰기') : key.read ? '읽기' : '소유'}{key.managed ? '' : ' · 외부에서 만든 키'}
@@ -173,6 +177,19 @@
 									<input type="hidden" name="id" value={key.id} />
 									<Button type="submit" size="sm" variant="outline">{key.managed ? '삭제' : '권한 해제'}</Button>
 								</form>
+								{#if bucket.storage === 'local'}
+									<div class="grid w-full gap-2 sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center">
+										<span class="text-xs font-semibold text-muted-foreground">액세스 키 ID</span>
+										<div class="flex min-w-0 items-center gap-2">
+											<code class="min-w-0 flex-1 rounded-lg bg-muted px-3 py-2 text-xs break-all">{key.id}</code>
+											<Button size="sm" variant="outline" onclick={() => copy(key.id, '액세스 키 ID')}>
+												{#if copied === key.id}<Check />{:else}<Copy />{/if}복사
+											</Button>
+										</div>
+										<span class="text-xs font-semibold text-muted-foreground">비밀키</span>
+										<SecretField url="/storage/{encodeURIComponent(bucket.name)}/keys" id={key.id} what="비밀키" />
+									</div>
+								{/if}
 							</li>
 						{/each}
 					</ul>

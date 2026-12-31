@@ -163,7 +163,9 @@ export const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	ALTER TABLE local_buckets_new RENAME TO local_buckets;
 	`,
 	// Garage 버킷의 파일을 화면에서 다룰 때 쓰는 키(암호화해 둔다).
-	'ALTER TABLE storage_connections ADD COLUMN file_key TEXT;'
+	'ALTER TABLE storage_connections ADD COLUMN file_key TEXT;',
+	// 관리 화면에서 다시 볼 수 있게 API 키 원문을 암호화해 둔다. 인증은 해시로 한다. 전에 발급한 키는 비어 있다.
+	'ALTER TABLE api_keys ADD COLUMN key_sealed TEXT;'
 ];
 
 /** system.db의 새 행에 붙이는 ID(UUIDv7). 만든 순서대로 정렬된다. */

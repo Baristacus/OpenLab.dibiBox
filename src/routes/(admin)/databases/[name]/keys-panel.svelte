@@ -5,6 +5,7 @@
 	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { page } from '$app/state';
 	import { copyText } from '#lib/clipboard.js';
+	import SecretField from '#lib/components/secret-field.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -116,7 +117,7 @@
 			<Dialog.Content>
 				<Dialog.Header>
 					<Dialog.Title>{database}의 키 발급</Dialog.Title>
-					<Dialog.Description>원문은 발급한 직후 한 번만 보입니다.</Dialog.Description>
+					<Dialog.Description>발급한 키는 목록에서 비밀번호를 확인하고 다시 볼 수 있습니다.</Dialog.Description>
 				</Dialog.Header>
 				<form method="POST" action="?/issue" {@attach enhance(withLoading(issue))} class="grid gap-4">
 					<div class="grid gap-2">
@@ -143,7 +144,7 @@
 		<Card.Root class="shrink-0 border-brand-orange">
 			<Card.Header>
 				<Card.Title>새 키</Card.Title>
-				<Card.Description>지금만 보입니다. 화면을 벗어나면 다시 볼 수 없으니 안전한 곳에 저장하세요.</Card.Description>
+				<Card.Description>앱의 설정에 옮겨 두세요. 나중에는 아래 목록에서 비밀번호를 확인하고 다시 볼 수 있습니다.</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-wrap items-center gap-2">
 				<code class="rounded bg-muted px-2 py-1 text-sm break-all">{form.key}</code>
@@ -186,6 +187,13 @@
 							</form>
 						{/each}
 					</span>
+					<div class="w-full">
+						{#if key.revealable}
+							<SecretField url="/databases/{database}/keys" id={key.id} what="API 키" />
+						{:else}
+							<p class="text-xs text-muted-foreground">예전에 발급한 키는 다시 볼 수 없습니다. 재발급하면 볼 수 있습니다.</p>
+						{/if}
+					</div>
 				</li>
 			{/each}
 		</ul>

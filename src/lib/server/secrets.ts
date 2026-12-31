@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { dataDir } from './db/system.ts';
 
 /*
- * 다시 써야 하는 비밀값(외부 서비스의 토큰)은 해시 대신 암호화해 저장한다.
+ * 다시 써야 하는 비밀값(외부 서비스의 토큰, 다시 보여 줄 키)은 해시 대신 암호화해 저장한다.
  * 키는 데이터 폴더의 secret.key에 따로 두어, system.db 파일만 새어 나가면 풀 수 없게 한다.
  */
 function key() {

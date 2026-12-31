@@ -57,7 +57,9 @@ const pages = [
 	['/(admin)/storage/[name]', '/storage/photos'],
 	['/(admin)/settings', '/settings'],
 	['/(admin)/settings/backups/[name]', '/settings/backups/a.tar.gz'],
-	['/(admin)/settings/register', '/settings/register']
+	['/(admin)/settings/register', '/settings/register'],
+	['/(admin)/databases/[name]/keys', '/databases/main/keys'],
+	['/(admin)/storage/[name]/keys', '/storage/photos/keys']
 ] as const;
 
 test('admin pages and their actions need a session', async () => {

@@ -289,8 +289,8 @@ HTTP API라 어떤 언어에서든 부를 수 있습니다. TypeScript는 [clien
 
 ## 데이터와 백업
 
-- `data/system.db`: 계정, DB 목록, 키 해시, 로그인 세션, OAuth 연결, 패스키 공개키, 저장소 연결
-- `data/secret.key`: 저장소 관리 토큰과 dibiBox 저장소 비밀키를 암호화하는 키. 없어지면 Garage를 다시 연결하고 dibiBox 저장소 키를 새로 만들어야 합니다
+- `data/system.db`: 계정, DB 목록, API 키(해시와 다시 보기용 암호화 사본), 로그인 세션, OAuth 연결, 패스키 공개키, 저장소 연결
+- `data/secret.key`: 저장소 관리 토큰, dibiBox 저장소 비밀키, API 키 사본을 암호화하는 키. 없어지면 Garage를 다시 연결하고 dibiBox 저장소 키를 새로 만들어야 하며, API 키는 동작하지만 다시 볼 수 없습니다. 데이터 폴더나 전체 백업이 새면 키도 읽힐 수 있으니 안전하게 보관합니다
 - `data/_files`: dibiBox 저장소의 파일 (암호화하지 않습니다). 파일 이름과 목록은 `system.db`에 있어 둘을 함께 백업해야 합니다
 - `data/{계정명}/{디비이름}.db`: DB 파일 (암호화하지 않습니다)
 

@@ -62,7 +62,7 @@
 				<ol class={steps}>
 					<li>왼쪽 메뉴 "데이터베이스" 옆의 <strong>+</strong>를 눌러 데이터베이스를 만듭니다. 이름은 영문 소문자, 숫자, 하이픈입니다.</li>
 					<li>데이터베이스의 <strong>테이블</strong> 탭에서 "새 테이블"을 누르거나, <strong>SQL 실행</strong> 탭에서 만듭니다.</li>
-					<li><strong>API 키</strong> 탭에서 "키 발급"을 누릅니다. 키는 <strong>발급한 직후 한 번만</strong> 보입니다.</li>
+					<li><strong>API 키</strong> 탭에서 "키 발급"을 누릅니다. 발급한 키는 목록에서 <strong>비밀번호를 확인하고</strong> 다시 보거나 복사할 수 있습니다.</li>
 					<li>키를 앱의 환경 변수에 넣고 요청을 보냅니다.</li>
 				</ol>
 				<h3 class={sub}>SQL로 테이블 만들기</h3>

@@ -137,6 +137,16 @@ export function findKey(accessKeyId: string) {
 	return found && { bucketId: found.bucket_id, secret: unseal(found.secret), write: !!found.write };
 }
 
+/** 버킷 키의 비밀키. 부르기 전에 비밀번호 확인을 거쳐야 한다. */
+export function revealSecret(accountId: string, bucketId: string, keyId: string) {
+	owned(accountId, bucketId);
+	const row = systemDb().query('SELECT secret FROM local_keys WHERE id = $keyId AND bucket_id = $bucketId').get({ keyId, bucketId }) as
+		| { secret: string }
+		| null;
+	if (!row) throw new AppError(404, 'KEY_NOT_FOUND', '키를 찾을 수 없습니다.');
+	return unseal(row.secret);
+}
+
 export function removeKey(accountId: string, bucketId: string, keyId: string) {
 	owned(accountId, bucketId);
 	const { changes } = systemDb().query('DELETE FROM local_keys WHERE id = $keyId AND bucket_id = $bucketId').run({ keyId, bucketId });
