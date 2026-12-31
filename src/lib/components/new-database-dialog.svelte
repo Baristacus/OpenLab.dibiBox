@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import NameInput from '#lib/components/name-input.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -34,7 +35,7 @@
 		>
 			<div class="grid gap-2">
 				<Label for="{uid}-name">이름</Label>
-				<Input id="{uid}-name" name="name" autocomplete="off" placeholder="예: blog" autocapitalize="none" required />
+				<NameInput kind="database" id="{uid}-name" name="name" autocomplete="off" placeholder="예: blog" autocapitalize="none" required />
 			</div>
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>

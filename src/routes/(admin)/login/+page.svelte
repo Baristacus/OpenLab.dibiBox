@@ -4,6 +4,7 @@
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
+	import NameInput from '#lib/components/name-input.svelte';
 	import Logo from '#lib/components/logo.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -46,7 +47,9 @@
 		<form method="POST" {@attach enhance(withLoading())} class="grid gap-4">
 			<div class="grid gap-2">
 				<Label for="name">계정 이름</Label>
-				<Input
+				<NameInput
+					kind="account"
+					check={data.setup}
 					id="name"
 					name="name"
 					autocomplete="username"

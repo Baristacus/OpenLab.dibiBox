@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import NameInput from '#lib/components/name-input.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -45,7 +46,7 @@
 			{/if}
 			<div class="grid gap-2">
 				<Label for="{uid}-bucket-name">이름</Label>
-				<Input id="{uid}-bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />
+				<NameInput kind="bucket" id="{uid}-bucket-name" name="name" autocomplete="off" autocapitalize="none" placeholder="예: blog-images" required />
 			</div>
 			<div class="grid gap-2">
 				<Label for="{uid}-bucket-max-size">용량 제한(GB)</Label>

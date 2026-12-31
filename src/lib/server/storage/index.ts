@@ -1,3 +1,4 @@
+import { BUCKET_NAME } from '../../names.ts';
 import { systemDb } from '../db/system.ts';
 import { AppError } from '../errors.ts';
 import { seal, unseal } from '../secrets.ts';
@@ -204,7 +205,7 @@ export const DEFAULT_MAX_SIZE = 1024 ** 3;
 
 /** maxSize가 0이거나 null이면 제한이 없다. */
 export async function createBucket(accountId: string, name: string, target: 'local' | 'garage' = 'local', maxSize: number | null = DEFAULT_MAX_SIZE) {
-	if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name))
+	if (!BUCKET_NAME.test(name))
 		throw invalid('버킷 이름은 영문 소문자, 숫자, 하이픈, 점으로 3~63자이며 글자나 숫자로 시작하고 끝납니다.');
 	const quotas = { maxSize: maxSize === 0 ? null : maxSize, maxObjects: null };
 	checkQuotas(quotas);
