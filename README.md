@@ -26,6 +26,12 @@ PocketBase나 Supabase가 인증까지 갖춘 백엔드라면, dibiBox는 데이
 
 **데이터베이스 파일은 암호화하지 않습니다.** 서버와 백업 파일을 잘 지켜야 합니다.
 
+## 내려받기
+
+**[최신 릴리스 내려받기](https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases/latest)**
+
+릴리스 설명과 압축파일은 위 저장소에만 올립니다. 다른 곳의 미러에는 코드와 태그만 있습니다.
+
 ## AI 에이전트에게 설치 맡기기
 
 Claude Code 같은 AI 에이전트를 쓴다면 파일을 직접 받지 않아도 됩니다. 아래 문장을 그대로 붙여 넣습니다.
@@ -38,7 +44,7 @@ https://git.baristacus.kr/Baristacus/OpenLab.dibiBox 의 INSTALL.md를 읽고 di
 
 ## 압축파일로 설치
 
-빌드해 둔 `dibibox-<버전>.zip`을 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. Linux는 `unzip`이 필요합니다.
+[릴리스](https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases/latest)에서 `dibibox-<버전>.zip`을 받았다면 [Bun](https://bun.com) 1.4 이상만 있으면 됩니다. 패키지 설치 없이 바로 실행합니다. Linux는 `unzip`이 필요합니다.
 
 macOS와 Linux:
 
@@ -403,4 +409,6 @@ OAuth 주소는 `ORIGIN`을 기준으로 만듭니다. 다른 기기나 웹 서�
 
 ## 라이선스
 
-MIT. 글꼴 SUIT는 SIL Open Font License를 따릅니다(`src/lib/assets/fonts/SUIT-LICENSE.txt`).
+MIT 라이선스입니다. 상업적 이용을 포함해 자유롭게 쓰고, 고치고, 다시 배포할 수 있습니다. 배포할 때는 저작권 표시(Copyright (c) 2026 Baristacus)와 라이선스 전문을 함께 남겨야 합니다. 보증은 없습니다. 정확한 조건은 [LICENSE](LICENSE)의 영어 원문을 따릅니다.
+
+글꼴 SUIT는 SIL Open Font License를 따릅니다(`src/lib/assets/fonts/SUIT-LICENSE.txt`).
