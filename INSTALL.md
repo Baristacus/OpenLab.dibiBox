@@ -100,18 +100,20 @@ DIBIBOX_DATA_DIR=/절대/경로/dibibox-data
 ## 6. 업데이트
 
 1. 서버를 끕니다(서비스라면 `stop`이나 `bootout`).
-2. 데이터 폴더를 복사해 둡니다: `cp -a ~/dibibox-data ~/dibibox-data.bak-$(date +%Y%m%d)`
-3. 압축파일이면 이전 폴더를 옮기고 새로 풉니다. `.env`를 가져옵니다.
+2. 데이터 폴더를 복사해 둡니다. 위치는 `.env`의 `DIBIBOX_DATA_DIR`이고, 없으면 `~/dibibox/data`입니다.
    ```bash
-   mv ~/dibibox ~/dibibox.old
+   cp -a <데이터 폴더> ~/dibibox-data.bak-$(date +%Y%m%d)
+   ```
+3. 압축파일이면 같은 폴더에 덮어씁니다. 압축파일에는 `.env`와 `data`가 없어 설정과 데이터는 남습니다. 이전 빌드가 섞이지 않게 `build`와 `client`만 먼저 지웁니다.
+   ```bash
    unzip -q <새 압축파일> -d <빈 임시 폴더>
-   mv <빈 임시 폴더>/dibibox-<버전> ~/dibibox
-   cp ~/dibibox.old/.env ~/dibibox/.env
+   rm -rf ~/dibibox/build ~/dibibox/client
+   cp -a <빈 임시 폴더>/dibibox-<버전>/. ~/dibibox/
    ```
    저장소로 설치했으면 `git pull && bun install --frozen-lockfile && bun run build`입니다.
 4. 다시 시작하고 접속을 확인합니다.
 
-`.env`에 `DIBIBOX_DATA_DIR`가 없으면 데이터가 `~/dibibox/data`에 있습니다. 폴더를 옮기기 전에 데이터를 밖으로 옮기고 `.env`에 적습니다.
+데이터 폴더를 옮길 필요는 없습니다.
 
 ## 7. 마무리 보고
 
