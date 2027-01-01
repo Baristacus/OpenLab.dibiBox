@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { reply, statementInput } from './shared.ts';
 import { createVaultServer } from './vault.ts';
 import { AppError } from '../errors.ts';
-import { exec, migrate, parseStatement, query, schema } from '../db/engine.ts';
+import { batch, exec, migrate, parseStatement, query, schema } from '../db/engine.ts';
 import type { DbRecord } from '../db/databases.ts';
 import type { Permission } from '../keys/index.ts';
 import { guide, instructions } from './guide.ts';
@@ -58,6 +58,17 @@ function createServer(record: DbRecord, permission: Permission) {
 			'execute',
 			{ description: '쓰기 SQL 실행 (INSERT, UPDATE, DELETE, CREATE 등)', inputSchema: statementInput, annotations: { destructiveHint: true } },
 			(input) => reply(() => exec(record, parseStatement(input)))
+		);
+		server.registerTool(
+			'batch',
+			{
+				description:
+					'데이터를 바꾸는 여러 문장을 한 묶음으로 실행한다. 하나라도 실패하면 전부 되돌린다. ' +
+					'결과의 results에는 문장 순서대로 changes와 lastInsertId가 담긴다. 문장 하나는 execute, 구조 변경은 migrate를 쓴다.',
+				inputSchema: { statements: z.array(z.object(statementInput)).min(1).max(500) },
+				annotations: { destructiveHint: true }
+			},
+			({ statements }) => reply(() => batch(record, statements.map(parseStatement)))
 		);
 		// 되돌리기는 그 뒤에 쌓인 데이터를 지울 수 있어 도구로 주지 않는다.
 		server.registerTool(

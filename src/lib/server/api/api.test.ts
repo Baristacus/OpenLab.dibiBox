@@ -161,8 +161,23 @@ describe('MCP', () => {
 		const names = async (key: string) =>
 			(await rpc(key, 'tools/list')).body.result.tools.map((t: { name: string }) => t.name);
 		expect(await names(ro)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query']);
-		expect(await names(rw)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query', 'execute', 'migrate']);
+		expect(await names(rw)).toEqual(['read_guide', 'list_tables', 'describe_table', 'query', 'execute', 'batch', 'migrate']);
 		const denied = await rpc(ro, 'tools/call', { name: 'execute', arguments: { sql: 'DELETE FROM t' } });
+		expect(denied.body.result?.isError ?? !!denied.body.error).toBe(true);
+	});
+
+	test('batch runs all statements or none', async () => {
+		const call = async (name: string, args: object) => (await rpc(rw, 'tools/call', { name, arguments: args })).body.result;
+		await call('execute', { sql: 'CREATE TABLE batched (v TEXT UNIQUE)' });
+		const insert = (v: string) => ({ sql: 'INSERT INTO batched VALUES ($v)', params: { v } });
+		const done = await call('batch', { statements: [insert('a'), insert('b')] });
+		expect(JSON.parse(done.content[0].text).results.map((r: { changes: number }) => r.changes)).toEqual([1, 1]);
+		expect((await call('batch', { statements: [insert('c'), insert('a')] })).isError).toBe(true);
+		expect((await call('batch', { statements: [insert('d'), { sql: "ATTACH 'x' AS o" }] })).isError).toBe(true);
+		const rows = await call('query', { sql: 'SELECT v FROM batched ORDER BY v' });
+		expect(JSON.parse(rows.content[0].text).rows).toEqual([['a'], ['b']]);
+		await call('execute', { sql: 'DROP TABLE batched' });
+		const denied = await rpc(ro, 'tools/call', { name: 'batch', arguments: { statements: [insert('e')] } });
 		expect(denied.body.result?.isError ?? !!denied.body.error).toBe(true);
 	});
 

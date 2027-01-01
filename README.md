@@ -353,7 +353,7 @@ HTTP API라 어떤 언어에서든 부를 수 있습니다. TypeScript는 [clien
 
 `POST /api/{계정}/{데이터베이스}/migrate`에 `{sql}`로 여러 문장이 든 글을 보냅니다. 읽기 및 쓰기 키가 필요합니다. drizzle-kit이나 Prisma가 만든 파일을 그대로 보낼 수 있고, TypeScript에서는 [client.migrate](client/README.md#마이그레이션)를 씁니다.
 
-- MCP에서는 `migrate` 도구를 씁니다(읽기 및 쓰기 연결만). `dryRun: true`를 넣으면 사본에서 시험만 하고 데이터베이스는 바꾸지 않습니다.
+- MCP에서는 `migrate` 도구를 씁니다(읽기 및 쓰기 연결만). 데이터만 바꾸는 여러 문장은 `batch` 도구나 `POST /batch`로 보내며, 하나라도 실패하면 전부 되돌립니다. `dryRun: true`를 넣으면 사본에서 시험만 하고 데이터베이스는 바꾸지 않습니다.
 - 응답은 `{statements, changes}`입니다. `changes`의 `created`, `altered`, `dropped`에 생기고, 정의가 바뀌고, 없어진 테이블·인덱스·뷰·트리거가 담깁니다. 이름을 바꾸면 없어진 것과 생긴 것으로 나옵니다. 데이터 변화는 담지 않습니다.
 - 한 묶음으로 실행합니다. 실패하거나 외래 키 참조가 새로 깨지면 전부 되돌립니다. 문장은 500개까지, 실행 시간은 60초까지입니다.
 - 실행하는 동안 그 데이터베이스의 다른 요청은 기다립니다.
@@ -425,7 +425,7 @@ const url = s3.presign('images/logo.png', { expiresIn: 3600 });
 - 공개 주소는 `주소/계정명/버킷/파일`입니다. S3 접속 주소(`S3_ENDPOINT`)에는 계정명을 붙이지 않습니다.
 - 주소를 아는 사람은 누구나 받을 수 있습니다. 올리기, 지우기, 목록 보기는 켜도 키가 필요합니다.
 - 파일 이름에 공백이나 한글이 있으면 주소를 URL 인코딩합니다.
-- 올릴 때 `Cache-Control`을 정하지 않으면 `public, max-age=3600`을 붙입니다. 파일을 바꾸거나 공개를 꺼도 브라우저나 CDN에 최대 그 시간만큼 남을 수 있습니다.
+- 올릴 때 `Cache-Control`을 정하지 않으면 `public, max-age=3600`을 붙입니다. 파일을 바꾸거나 지우거나 공개를 꺼도 브라우저나 CDN에 사본이 남을 수 있습니다. 앞에 CDN(Cloudflare 등)을 둔다면 올릴 때 `public, max-age=3600, s-maxage=86400`처럼 `s-maxage`로 CDN에 남는 시간을 정합니다. CDN의 설정이 이 값을 무시하면 그 설정을 따릅니다.
 - 트래픽 제한은 없습니다. dibiBox 서버의 대역폭을 씁니다.
 
 ### Garage
