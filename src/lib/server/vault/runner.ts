@@ -11,7 +11,7 @@ import type { Vault } from './vault.ts';
 
 type Method =
 	| 'signup' | 'recover' | 'login' | 'logout' | 'createApiKey' | 'listKeys' | 'revokeKey'
-	| 'reissueRecovery' | 'withdraw' | 'adminDelete' | 'setSessionDays' | 'migrate' | 'run' | 'describe' | 'keyInfo';
+	| 'reissueRecovery' | 'withdraw' | 'adminDelete' | 'setSessionDays' | 'migrate' | 'run' | 'batch' | 'describe' | 'keyInfo';
 
 export interface Job {
 	path: string;
@@ -41,9 +41,10 @@ const defaults = (): Limits => ({
 /** 파일을 쓰는 작업은 데이터베이스마다 하나씩만 실행해, 서로 잠금에 걸리지 않게 한다. */
 function writes({ method, args }: Job) {
 	if (method === 'listKeys' || method === 'describe' || method === 'keyInfo') return false;
-	if (method !== 'run') return true;
+	if (method !== 'run' && method !== 'batch') return true;
+	const sqls = method === 'run' ? [args[1] as string] : (args[1] as { sql: string }[]).map(({ sql }) => sql);
 	try {
-		checkSql(args[1] as string, 'read');
+		for (const sql of sqls) checkSql(sql, 'read');
 		return false;
 	} catch {
 		return true;

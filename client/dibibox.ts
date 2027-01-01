@@ -89,7 +89,7 @@ export interface Client {
 	get<T = Record<string, unknown>>(sql: string, params?: Params): Promise<T | undefined>;
 	/** 쓰기 문장 하나. 읽기 및 쓰기 키가 필요합니다. */
 	exec(sql: string, params?: Params): Promise<ExecResult>;
-	/** 여러 문장을 한 묶음으로 실행합니다. 하나라도 실패하면 전부 되돌립니다. 암호 DB에서는 쓸 수 없습니다. */
+	/** 여러 문장을 한 묶음으로 실행합니다. 하나라도 실패하면 전부 되돌립니다. 암호 DB에서는 lastInsertId가 없습니다. */
 	batch(statements: { sql: string; params?: Params }[]): Promise<ExecResult[]>;
 	/**
 	 * 마이그레이션 SQL(drizzle-kit, Prisma가 만든 파일 그대로)을 한 번에 적용합니다. 실패하거나 외래 키 참조가

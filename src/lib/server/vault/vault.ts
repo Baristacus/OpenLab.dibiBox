@@ -34,9 +34,12 @@ export interface KeyOptions {
 }
 type Value = string | number | bigint | Uint8Array | null;
 type Row = Record<string, Value>;
+type Params = Record<string, string | number | null>;
+type Result = { columns: string[]; rows: unknown[][]; changes: number };
 
 export const CHANGED = '_changed';
 const MAX_VALUE = 16 * 1024 * 1024;
+const MAX_STATEMENTS = 500;
 const DAY = 86_400_000;
 /** 접속 열쇠 만료를 늦추는 간격. 요청마다 쓰지 않는다. */
 const EXTEND_EVERY = 3_600_000;
@@ -310,42 +313,56 @@ export class Vault {
 
 	// ── SQL ──
 
-	run(auth: Auth, sql: string, params: Record<string, string | number | null> = {}) {
-		// 문장 하나만, 조회와 쓰기만. 구조 변경과 PRAGMA, ATTACH는 아래 authorizer에서도 다시 막힌다.
-		checkSql(sql, 'write');
+	run(auth: Auth, sql: string, params: Params = {}): Result {
+		return this.batch(auth, [{ sql, params }])[0];
+	}
+
+	/**
+	 * 여러 문장을 한 묶음으로 실행한다. 쓰인 행을 한 번 풀어 차례로 실행하고 마지막에 한 번 저장하며,
+	 * 하나라도 실패하면 아무것도 저장하지 않는다.
+	 */
+	batch(auth: Auth, statements: { sql: string; params?: Params }[]): Result[] {
+		if (!statements.length || statements.length > MAX_STATEMENTS)
+			throw new VaultError('INVALID_REQUEST', `statements는 1~${MAX_STATEMENTS}개입니다.`);
+		// 문장마다 하나씩, 조회와 쓰기만. 구조 변경과 PRAGMA, ATTACH는 아래 authorizer에서도 다시 막힌다.
+		for (const { sql } of statements) checkSql(sql, 'write');
 		const { userId, dataKey, write } = this.unlock(auth);
-		this.db.run(this.isRead(sql) ? 'BEGIN' : 'BEGIN IMMEDIATE');
+		this.db.run(statements.every(({ sql }) => this.isRead(sql)) ? 'BEGIN' : 'BEGIN IMMEDIATE');
 		const memory = new DatabaseSync(':memory:');
 		try {
 			// 구조는 요청마다 같은 트랜잭션에서 읽는다. 다른 연결이 바꾼 구조도 바로 따른다.
 			const layouts = compile(this.schema());
 			this.prepareMemory(memory, userId, layouts);
-			const { reads, writes, columns: used, updates } = tablesUsed(memory, sql);
+			const uses = statements.map(({ sql }) => tablesUsed(memory, sql));
+			const writes = new Set(uses.flatMap((use) => [...use.writes]));
 			if (writes.size && !write) throw new VaultError('READ_ONLY', '읽기 전용 키입니다.');
-			const loaded = needed(layouts, reads, writes);
+			const loaded = needed(layouts, new Set(uses.flatMap((use) => [...use.reads])), writes);
 			// 고치는 행은 모든 열을 다시 잠가야 해서 전부 푼다.
 			// USING, NATURAL 조인은 읽는 열이 빠짐없이 알려지는지 믿지 않고 전부 푼다.
-			const wanted = updates || /\b(using|natural)\b/i.test(sql) ? null : used;
-			this.load(memory, userId, dataKey, loaded, wanted);
+			const all = uses.some((use) => use.updates) || statements.some(({ sql }) => /\b(using|natural)\b/i.test(sql));
+			this.load(memory, userId, dataKey, loaded, all ? null : mergeColumns(uses.map((use) => use.columns)));
 			if (writes.size) track(memory, loaded);
 
-			memory.setAuthorizer((action, table, _column, _database, trigger) => {
-				// 바뀐 행 기록은 트리거만 쓴다.
-				if (!ALLOWED.has(action) || (table === CHANGED && !trigger?.startsWith('_track_')))
-					return constants.SQLITE_DENY;
-				return constants.SQLITE_OK;
+			const results = statements.map(({ sql, params = {} }, i) => {
+				memory.setAuthorizer((action, table, _column, _database, trigger) => {
+					// 바뀐 행 기록은 트리거만 쓴다.
+					if (!ALLOWED.has(action) || (table === CHANGED && !trigger?.startsWith('_track_')))
+						return constants.SQLITE_DENY;
+					return constants.SQLITE_OK;
+				});
+				const statement = memory.prepare(sql);
+				statement.setReadBigInts(true);
+				statement.setReturnArrays(true);
+				const columns = statement.columns().map((c) => c.name);
+				const rows = statement.all(params as Record<string, SQLInputValue>) as unknown as Value[][];
+				memory.setAuthorizer(null);
+				// 이 문장이 직접 바꾼 행 수. 트리거가 바꾼 것은 세지 않는다.
+				const changes = uses[i].writes.size ? Number(memory.prepare('SELECT changes() AS n').get()!.n) : 0;
+				return { columns, rows: rows.map((row) => row.map(plain)), changes };
 			});
-			const statement = memory.prepare(sql);
-			statement.setReadBigInts(true);
-			statement.setReturnArrays(true);
-			const columns = statement.columns().map((c) => c.name);
-			const rows = statement.all(params as Record<string, SQLInputValue>) as unknown as Value[][];
-			memory.setAuthorizer(null);
-			// 이 문장이 직접 바꾼 행 수. 트리거가 바꾼 것은 세지 않는다.
-			const changes = writes.size ? Number(memory.prepare('SELECT changes() AS n').get()!.n) : 0;
 			if (writes.size) this.store(memory, userId, dataKey, loaded);
 			this.db.run('COMMIT');
-			return { columns, rows: rows.map((row) => row.map(plain)), changes };
+			return results;
 		} catch (error) {
 			if (this.db.inTransaction) this.db.run('ROLLBACK');
 			if (error instanceof VaultError) throw error;
@@ -610,6 +627,13 @@ function tablesUsed(memory: DatabaseSync, sql: string) {
 		if (name) reads.add(name);
 	}
 	return { reads, writes, columns, updates };
+}
+
+function mergeColumns(all: Map<string, Set<string>>[]) {
+	const merged = new Map<string, Set<string>>();
+	for (const columns of all)
+		for (const [table, names] of columns) merged.set(table, new Set([...(merged.get(table) ?? []), ...names]));
+	return merged;
 }
 
 /** UNIQUE는 이미 있는 값과 견줘야 해서 그 열은 늘 푼다. */

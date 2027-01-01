@@ -128,6 +128,7 @@ export const app = new Elysia({ prefix: '/api' })
 	.post(
 		'/:account/:database/batch',
 		({ request, params, body }) => {
+			if (isVault(request, params)) return vault.batch(request, params, body);
 			const { record } = authWrite(request, params);
 			const statements = (body as { statements?: unknown } | null)?.statements;
 			if (!Array.isArray(statements)) throw new AppError(400, 'INVALID_REQUEST', 'statements(배열)가 필요합니다.');

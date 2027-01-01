@@ -57,11 +57,11 @@ SQLite는 열의 타입, 순서, 제약을 바꾸려면 테이블을 다시 만�
 
 ## 암호 DB
 
-값을 사용자마다 잠가 저장하는 데이터베이스다. MCP는 사용자 키(`dbxk_`)로만 연결하고, 그 키 주인의 행만 보인다.
+값을 사용자마다 잠가 저장하는 데이터베이스다. `batch`는 일반 DB처럼 쓴다(`results`에 `lastInsertId`는 없다). MCP는 사용자 키(`dbxk_`)로만 연결하고, 그 키 주인의 행만 보인다.
 
-- `batch`와 `migrate`는 없고, `CREATE`, `ALTER`, `DROP`, `PRAGMA`를 쓸 수 없다. 구조는 사용자가 관리 화면에서 바꾼다.
+- `migrate`는 없고, `CREATE`, `ALTER`, `DROP`, `PRAGMA`를 쓸 수 없다. 구조는 사용자가 관리 화면에서 바꾼다.
 - `id`와 `user_id`는 넣지 않으면 자동으로 채워진다.
-- HTTP는 `/query`, `/exec`, `/schema`만 쓴다. 사용자 키 하나를 `Authorization`에 넣거나, DB 키와 `x-dibibox-user: 접속 열쇠` 헤더를 함께 보낸다. `/batch`, `/migrate`는 없다.
+- HTTP는 `/query`, `/exec`, `/batch`, `/schema`만 쓴다. 사용자 키 하나를 `Authorization`에 넣거나, DB 키와 `x-dibibox-user: 접속 열쇠` 헤더를 함께 보낸다. `/migrate`는 없다.
 
 ## 제한
 

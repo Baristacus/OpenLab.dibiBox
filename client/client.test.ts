@@ -89,6 +89,10 @@ describe('암호 DB', () => {
 		const [added] = await db.insert(memos).values({ body: 'drizzle' }).returning();
 		expect(await db.select().from(memos).where(eq(memos.id, added.id)).get()).toEqual({ id: added.id, body: 'drizzle' });
 
+		await me.batch([{ sql: 'INSERT INTO memos (body) VALUES ($b)', params: { b: 'batch1' } }, { sql: 'INSERT INTO memos (body) VALUES ($b)', params: { b: 'batch2' } }]);
+		await db.batch([db.insert(memos).values({ body: 'drizzle-batch' }), db.delete(memos).where(eq(memos.body, 'batch1'))]);
+		expect(await me.all("SELECT body FROM memos WHERE body LIKE '%batch%' ORDER BY body")).toEqual([{ body: 'batch2' }, { body: 'drizzle-batch' }]);
+
 		await site.auth.recover('gildong', recoveryKey, 'gildong-pass2');
 		expect(await me.all('SELECT 1').catch((error) => error)).toMatchObject({ status: 401 });
 		const again = site.as((await site.auth.login('gildong', 'gildong-pass2')).token);

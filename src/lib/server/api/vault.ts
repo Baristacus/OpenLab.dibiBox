@@ -139,13 +139,26 @@ function credentials(request: Request, params: Address, write: boolean): { recor
 const jsonValue = (value: unknown) =>
 	value instanceof Uint8Array ? { $base64: Buffer.from(value).toString('base64') } : value;
 
+const values = (params: Statement['params']) =>
+	Object.fromEntries(Object.entries(params).map(([name, value]) => [name, typeof value === 'boolean' ? Number(value) : value]));
+
+const encoded = <T extends { rows: unknown[][] }>(result: T) => ({ ...result, rows: result.rows.map((row) => row.map(jsonValue)) });
+
 export async function run(record: DbRecord, auth: Auth, { sql, params }: Statement) {
-	const values = Object.fromEntries(
-		Object.entries(params).map(([name, value]) => [name, typeof value === 'boolean' ? Number(value) : value])
-	);
-	const result = await vaultRunner.call(filePath(record), 'run', auth, sql, values);
+	const result = await vaultRunner.call(filePath(record), 'run', auth, sql, values(params));
 	touchDatabase(record);
-	return { ...result, rows: result.rows.map((row) => row.map(jsonValue)) };
+	return encoded(result);
+}
+
+export async function runBatch(record: DbRecord, auth: Auth, statements: Statement[]) {
+	const results = await vaultRunner.call(
+		filePath(record),
+		'batch',
+		auth,
+		statements.map(({ sql, params }) => ({ sql, params: values(params) }))
+	);
+	touchDatabase(record);
+	return { results: results.map(encoded) };
 }
 
 export async function query(request: Request, params: Address, body: unknown) {
@@ -160,6 +173,13 @@ export async function query(request: Request, params: Address, body: unknown) {
 export async function exec(request: Request, params: Address, body: unknown) {
 	const { record, auth } = credentials(request, params, true);
 	return run(record, auth, parseStatement(body));
+}
+
+export async function batch(request: Request, params: Address, body: unknown) {
+	const { record, auth } = credentials(request, params, true);
+	const statements = (body as { statements?: unknown } | null)?.statements;
+	if (!Array.isArray(statements)) throw bad('statements(배열)가 필요합니다.');
+	return runBatch(record, auth, statements.map(parseStatement));
 }
 
 export async function schema(request: Request, params: Address) {

@@ -96,7 +96,6 @@ describe('암호 DB HTTP API', () => {
 
 	test('일반 DB의 방식으로는 암호 DB를 열 수 없다', async () => {
 		for (const [path, body] of [
-			['batch', { statements: [select] }],
 			['migrate', { sql: 'DROP TABLE _users' }],
 			['openapi.json', undefined]
 		] as const) {
@@ -190,7 +189,7 @@ describe('암호 DB MCP', () => {
 	const names = async (key: string) => (await rpc(key, 'tools/list')).body.result.tools.map((t: any) => t.name).sort();
 
 	test('사용자 키의 권한에 따라 도구를 주고, 구조 바꾸기 도구는 없다', async () => {
-		expect(await names(full)).toEqual(['describe_table', 'execute', 'list_tables', 'query', 'read_guide']);
+		expect(await names(full)).toEqual(['batch', 'describe_table', 'execute', 'list_tables', 'query', 'read_guide']);
 		expect(await names(reader)).toEqual(['describe_table', 'list_tables', 'query', 'read_guide']);
 	});
 
@@ -219,6 +218,27 @@ describe('암호 DB MCP', () => {
 		}).toString();
 		const result = await readAuthorization(url, account);
 		expect(result).toMatchObject({ ok: false, message: expect.stringContaining('사용자 키') });
+	});
+
+	test('batch는 전부 실행하거나 전부 되돌린다', async () => {
+		const insert = (b: string) => ({ sql: 'INSERT INTO notes (body) VALUES ($b)', params: { b } });
+		const count = async () => JSON.parse((await tool(full, 'query', { sql: 'SELECT count(*) FROM notes' })).text).rows[0][0];
+		const before = await count();
+		const done = await tool(full, 'batch', { statements: [insert('one'), insert('two')] });
+		expect(JSON.parse(done.text).results.map((r: any) => r.changes)).toEqual([1, 1]);
+		expect((await tool(full, 'batch', { statements: [insert('three'), { sql: 'DROP TABLE notes' }] })).isError).toBe(true);
+		expect(await count()).toBe(before + 2);
+
+		// HTTP: 사용자 키 하나로, 또는 DB 키와 함께. 읽기 키는 쓰지 못한다.
+		const post = (key: string, statements: unknown, user?: string) =>
+			call('batch', key, { database: 'notes', user, body: { statements } });
+		expect((await post(full, [insert('http'), { sql: 'SELECT body FROM notes WHERE body = $b', params: { b: 'http' } }])).body.results[1].rows).toEqual([['http']]);
+		expect((await post(dbKey, [insert('with-db-key')], full)).status).toBe(200);
+		expect((await post(reader, [insert('no')])).status).toBe(403);
+		expect((await post(dbKey, [insert('no')])).status).toBe(401);
+		expect((await post(full, [])).status).toBe(400);
+		expect((await post(full, 'nope')).status).toBe(400);
+		expect(await count()).toBe(before + 4);
 	});
 
 	test('DB 키와 다른 DB의 주소, 틀린 키는 연결되지 않는다', async () => {

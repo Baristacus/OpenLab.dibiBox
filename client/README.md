@@ -45,8 +45,8 @@ await db.auth.keys();
 await db.auth.logout();
 ```
 
-- `batch`와 `migrate`는 쓸 수 없습니다.
-- Drizzle은 비운 열에 `null`을 보냅니다. `id`는 `text('id').primaryKey().$defaultFn(() => Bun.randomUUIDv7())`처럼 직접 만들고, `user_id`는 스키마에 넣지 않습니다. `db.batch()`도 쓸 수 없습니다.
+- `batch`는 일반 DB처럼 씁니다(`lastInsertId`는 없습니다). `migrate`는 쓸 수 없습니다.
+- Drizzle은 비운 열에 `null`을 보냅니다. `id`는 `text('id').primaryKey().$defaultFn(() => Bun.randomUUIDv7())`처럼 직접 만들고, `user_id`는 스키마에 넣지 않습니다.
 
 ## Drizzle
 
