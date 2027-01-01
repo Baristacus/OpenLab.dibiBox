@@ -40,6 +40,14 @@ PocketBase나 Supabase가 인증까지 갖춘 백엔드라면, dibiBox는 데이
 
 <img src="docs/screenshots/storage.png" alt="파일 저장소의 파일 목록 화면" width="100%">
 
+**암호 DB**
+
+테이블 구조는 관리 화면에서 정하고, 저장한 값은 관리자도 볼 수 없습니다.
+
+<img src="docs/screenshots/vault-tables.png" alt="암호 DB의 테이블 구조 화면" width="100%">
+
+<img src="docs/screenshots/vault-new.png" alt="암호 DB를 만들며 첫 사용자를 정하는 창" width="100%">
+
 ## 내려받기
 
 **[최신 릴리스 내려받기](https://git.baristacus.kr/Baristacus/OpenLab.dibiBox/releases/latest)**
