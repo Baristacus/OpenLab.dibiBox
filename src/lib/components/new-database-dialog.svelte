@@ -41,7 +41,7 @@
 		<Dialog.Header>
 			<Dialog.Title>마스터 계정의 복구 키를 보관하세요</Dialog.Title>
 			<Dialog.Description>
-				지금 한 번만 보여 줍니다. 비밀번호를 잊으면 이 키로 새로 정합니다. 비밀번호, 복구 키, 사용자 키를 모두 잃으면 데이터를 되살릴 수 없습니다.
+				지금 한 번만 보여 줍니다. 비밀번호를 잊으면 이 키로 새로 정합니다. 비밀번호, 복구 키, MCP용 키를 모두 잃으면 데이터를 되살릴 수 없습니다.
 			</Dialog.Description>
 		</Dialog.Header>
 		<code class="rounded-lg bg-muted p-3 text-sm break-all">{made.recoveryKey}</code>

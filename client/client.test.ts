@@ -75,13 +75,12 @@ describe('암호 DB', () => {
 		const owner = site.as((await site.auth.login('owner', 'owner-pass1')).token);
 		expect(await owner.all('SELECT body FROM memos')).toEqual([]);
 
-		// MCP용 사용자 키는 그것 하나로 연결한다.
+		// MCP용 키는 MCP에서만 쓰므로 HTTP 클라이언트로는 열 수 없다.
 		const made = await me.auth.createKey('gildong-pass1', { label: 'agent', write: false });
 		const agent = createClient({ ...options, key: made.key });
-		expect(await agent.all('SELECT body FROM memos')).toEqual([{ body: 'gildong의 메모' }]);
+		expect(await agent.all('SELECT body FROM memos').catch((error) => error)).toMatchObject({ code: 'USER_KEY_MCP_ONLY' });
 		expect(await me.auth.keys()).toMatchObject([{ id: made.id, label: 'agent', write: false, expiresAt: null }]);
 		await me.auth.revokeKey(made.id);
-		expect(await agent.query('SELECT 1').catch((error) => error)).toMatchObject({ status: 401 });
 
 		// Drizzle은 비운 열에 null을 보내므로 id는 직접 만들고 user_id는 스키마에 두지 않는다.
 		const memos = sqliteTable('memos', { id: text('id').primaryKey().$defaultFn(() => Bun.randomUUIDv7()), body: text('body') });

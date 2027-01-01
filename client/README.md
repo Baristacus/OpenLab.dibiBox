@@ -40,7 +40,7 @@ const db = site.as(token);
 await db.exec('INSERT INTO memos (body) VALUES ($body)', { body: '첫 메모' });
 await db.all('SELECT * FROM memos');
 
-const { key } = await db.auth.createKey(password, { label: 'AI', write: false }); // MCP용 사용자 키
+const { key } = await db.auth.createKey(password, { label: 'AI', write: false }); // MCP용 키
 await db.auth.keys();
 await db.auth.logout();
 ```

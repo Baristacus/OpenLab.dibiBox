@@ -1,6 +1,6 @@
 /*
  * 암호 DB의 HTTP API. 서비스의 서버는 DB 키와 로그인한 사용자의 접속 열쇠를 함께 보내고,
- * 사용자 키(dbxk_)는 그것 하나로 접속과 본인 데이터 열기가 된다. 요청 내용은 로그에 남기지 않는다.
+ * MCP용 키(dbxk_)는 MCP 연결에서만 받는다. 요청 내용은 로그에 남기지 않는다.
  */
 import { AppError } from '../errors.ts';
 import { checkSql } from '../guard/index.ts';
@@ -125,17 +125,17 @@ export async function userKeyConnection(request: Request, params: Address) {
 
 // ── SQL ──
 
-/** 사용자 키 하나, 또는 DB 키와 접속 열쇠. */
+/** MCP용 키(dbxk_)는 MCP 연결에서만 쓴다. HTTP API는 API 키와 로그인으로만 연다. */
+function rejectUserKey(request: Request) {
+	if (isUserKey(request) || request.headers.get(USER_HEADER)?.startsWith('dbxk_'))
+		throw new AppError(403, 'USER_KEY_MCP_ONLY', 'MCP용 키는 MCP 연결에서만 씁니다.');
+}
+
+/** API 키와 접속 열쇠. */
 function credentials(request: Request, params: Address, write: boolean): { record: DbRecord; auth: Auth } {
-	const key = bearer(request);
-	if (key?.startsWith('dbxk_')) {
-		const record = findDatabase(params.account, params.database);
-		if (record?.kind !== 'vault') throw denied();
-		return { record, auth: { apiKey: key } };
-	}
-	const { record, permission }: { record: DbRecord; permission: Permission } = open(request, params, write);
-	const token = userToken(request);
-	return { record, auth: token.startsWith('dbxk_') ? { apiKey: token } : { token } };
+	rejectUserKey(request);
+	const { record }: { record: DbRecord; permission: Permission } = open(request, params, write);
+	return { record, auth: { token: userToken(request) } };
 }
 
 const jsonValue = (value: unknown) =>
@@ -185,8 +185,7 @@ export async function batch(request: Request, params: Address, body: unknown) {
 }
 
 export async function schema(request: Request, params: Address) {
-	const { record } = isUserKey(request) ? credentials(request, params, false) : open(request, params);
-	// 사용자 키는 맞는지 확인한 뒤에 구조를 알려 준다.
-	if (isUserKey(request)) await vaultRunner.call(filePath(record), 'keyInfo', bearer(request)!);
+	rejectUserKey(request);
+	const { record } = open(request, params);
 	return { tables: await vaultRunner.call(filePath(record), 'describe') };
 }

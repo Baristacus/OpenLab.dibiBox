@@ -76,7 +76,7 @@
 		</div>
 		{#if keys}<Button size="sm" onclick={() => open('issue')}><Plus />키 발급</Button>{/if}
 	</div>
-	<p class="text-xs text-muted-foreground">Claude 같은 AI에 내 데이터를 연결할 때 씁니다.</p>
+	<p class="text-xs text-muted-foreground">Claude에 연결할 때 사용합니다.</p>
 	{#if message && !dialog}<p class="text-destructive" role="alert">{message}</p>{/if}
 
 	{#if key}

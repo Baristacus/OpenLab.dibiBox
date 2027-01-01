@@ -16,7 +16,7 @@ import { reply, statementInput } from './shared.ts';
 const access = (write: boolean) => (write ? '읽기 및 쓰기' : '읽기 전용');
 
 const instructions = (database: string, write: boolean) =>
-	`dibiBox의 암호 DB '${database}'에 사용자 키(${access(write)})로 연결했습니다. 이 키 주인의 데이터만 보입니다.
+	`dibiBox의 암호 DB '${database}'에 MCP용 키(${access(write)})로 연결했습니다. 이 키 주인의 데이터만 보입니다.
 
 - 처음 작업하기 전에 read_guide로 사용 안내를 읽으세요.
 - list_tables, describe_table로 구조를 확인하고 열 이름을 추측하지 마세요.

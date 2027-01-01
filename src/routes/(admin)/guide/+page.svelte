@@ -130,6 +130,11 @@
 					값을 사용자마다 따로 잠가 저장하는 데이터베이스입니다. 남이(관리자 포함) 읽으면 안 되는 데이터를 둘 때 씁니다. 데이터베이스를
 					만들 때 종류를 고르며, 나중에 바꿀 수 없습니다.
 				</p>
+				<h3 class={sub}>키 구분</h3>
+				<ul class={list}>
+					<li><strong>MCP용 키</strong>: Claude에 연결할 때 사용합니다.</li>
+					<li><strong>API 키</strong>: 회원가입을 받는 서비스를 만들거나 비밀 파일 저장소를 이용할 때 사용합니다.</li>
+				</ul>
 				<h3 class={sub}>만들기</h3>
 				<ol class={steps}>
 					<li>새 데이터베이스의 종류를 <strong>암호 DB</strong>로 고르고, <strong>마스터 계정</strong>의 아이디와 비밀번호를 입력합니다. 아이디는 영문, 숫자, <code>_ - .</code>로 4자 이상이고 대소문자를 구분하지 않습니다. dibiBox 로그인 계정과는 별개입니다.</li>
@@ -144,9 +149,9 @@
 				</ol>
 				<p>조회한 내용은 연결한 AI 서비스로 전달됩니다.</p>
 				<h3 class={sub}>내 서비스에서 쓰기</h3>
-				<p>서비스의 서버가 DB 키로 로그인 요청을 보내고, 받은 접속 열쇠를 <code>x-dibibox-user</code> 헤더에 담아 요청합니다.</p>
+				<p>서비스의 서버가 API 키로 로그인 요청을 보내고, 받은 접속 열쇠를 <code>x-dibibox-user</code> 헤더에 담아 요청합니다.</p>
 				{@render code(`curl ${origin}/api/${account}/암호DB이름/auth/login \\\n  -H "Authorization: Bearer $DIBIBOX_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"login": "아이디", "password": "비밀번호"}'`, '로그인 명령')}
-				<p>가입, 복구, 탈퇴, 사용자 키 주소는 저장소의 README와 <code>client</code> 폴더에 있습니다.</p>
+				<p>가입, 복구, 탈퇴, MCP용 키 주소는 저장소의 README와 <code>client</code> 폴더에 있습니다.</p>
 				<h3 class={sub}>알아 둘 점</h3>
 				<ul class={list}>
 					<li>관리 화면에는 데이터 조회와 SQL 실행이 없습니다. <code>/migrate</code>, OAuth 연결도 없습니다. 여러 변경을 함께 저장할 때는 <code>/batch</code>나 MCP의 <code>batch</code> 도구를 씁니다. 탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자는 데이터베이스의 "백업과 삭제" 탭에서 아이디로 찾아 확인한 뒤 지웁니다. 데이터베이스를 만들 때의 마스터 계정은 지울 수 없습니다.</li>

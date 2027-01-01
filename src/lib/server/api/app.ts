@@ -61,7 +61,7 @@ function mcp(request: Request, params: { account: string; database: string }) {
 				? authenticateToken(token, params.account, params.database)
 				: auth(request, params);
 		if (result.record.kind === 'vault')
-			throw new AppError(400, 'USER_KEY_REQUIRED', '암호 DB의 MCP는 사용자 키(dbxk_)로 연결합니다. 관리 화면의 "API 키" 탭에서 발급하세요.');
+			throw new AppError(400, 'USER_KEY_REQUIRED', '암호 DB의 MCP는 MCP용 키(dbxk_)로 연결합니다. 관리 화면의 "API 키" 탭에서 발급하세요.');
 		return handleMcp(request, result);
 	} catch (error) {
 		if (!(error instanceof AppError) || error.status !== 401) throw error;
@@ -180,9 +180,9 @@ export const app = new Elysia({ prefix: '/api' })
 	)
 	.post('/:account/:database/auth/recovery-key', ({ request, params, body }) => vault.reissueRecovery(request, params, body), userDocs('복구 키 재발급', ['password']))
 	.post('/:account/:database/auth/withdraw', ({ request, params, body }) => vault.withdraw(request, params, body), userDocs('탈퇴', ['password']))
-	.get('/:account/:database/auth/keys', ({ request, params }) => vault.listUserKeys(request, params), userDocs('사용자 키 목록'))
-	.post('/:account/:database/auth/keys', ({ request, params, body }) => vault.createUserKey(request, params, body), userDocs('사용자 키 발급', ['password']))
-	.delete('/:account/:database/auth/keys/:id', ({ request, params }) => vault.revokeUserKey(request, params, params.id), userDocs('사용자 키 폐기'))
+	.get('/:account/:database/auth/keys', ({ request, params }) => vault.listUserKeys(request, params), userDocs('MCP용 키 목록'))
+	.post('/:account/:database/auth/keys', ({ request, params, body }) => vault.createUserKey(request, params, body), userDocs('MCP용 키 발급', ['password']))
+	.delete('/:account/:database/auth/keys/:id', ({ request, params }) => vault.revokeUserKey(request, params, params.id), userDocs('MCP용 키 폐기'))
 	.get(
 		'/:account/:database/openapi.json',
 		async ({ request, params }) => {

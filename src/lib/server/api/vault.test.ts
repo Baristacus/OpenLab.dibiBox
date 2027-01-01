@@ -56,6 +56,20 @@ async function call(path: string, key: string, { method, body, user, database = 
 	return { status: response.status, body: text ? JSON.parse(text) : null };
 }
 
+/** MCP용 키는 MCP 연결로만 확인한다. */
+async function viaMcp(key: string, sql: string, database = 'book', name = 'query') {
+	const response = await app.handle(
+		new Request(`http://localhost/api/tester/${database}/mcp`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+			body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { sql } } })
+		})
+	);
+	const result = ((await response.json()) as any).result;
+	const text: string = result?.content[0].text ?? '';
+	return { status: response.status, isError: Boolean(result?.isError), rows: result && !result.isError ? JSON.parse(text).rows : undefined };
+}
+
 const insert = { sql: 'INSERT INTO entries (memo, amount) VALUES ($memo, $amount)', params: { memo: '점심', amount: 9000 } };
 const select = { sql: 'SELECT memo, amount FROM entries' };
 
@@ -83,19 +97,21 @@ describe('암호 DB HTTP API', () => {
 		expect((await call('auth/signup', ro, { body: { login: 'x', password: 'xxxx-pass1' } })).status).toBe(403);
 	});
 
-	test('사용자 키 하나로 접속하고, 읽기 전용 키는 쓰지 못한다', async () => {
+	test('MCP용 키는 MCP에서만 쓰고, 읽기 전용 키는 쓰지 못한다', async () => {
 		const made = await call('auth/keys', rw, { user: token, body: { password: 'mina-pass1', label: '내 도구', write: false } });
 		userKey = made.body.key;
 		expect(userKey).toStartWith('dbxk_');
-		expect((await call('query', userKey, { body: select })).body.rows).toEqual([['점심', 9000]]);
-		expect((await call('exec', userKey, { body: insert })).body.error.code).toBe('READ_ONLY');
-		expect((await call('schema', userKey)).body.tables[0].name).toBe('entries');
+		expect((await viaMcp(userKey, select.sql)).rows).toEqual([['점심', 9000]]);
+		expect((await viaMcp(userKey, "DELETE FROM entries", 'book', 'execute')).rows).toBeUndefined();
+		// HTTP API는 MCP용 키를 받지 않는다. API 키와 함께 보내도 마찬가지다.
+		for (const [path, body] of [['query', select], ['exec', insert], ['batch', { statements: [select] }], ['schema', undefined]] as const) {
+			expect((await call(path, userKey, { body })).body.error.code).toBe('USER_KEY_MCP_ONLY');
+			expect((await call(path, rw, { user: userKey, body })).body.error.code).toBe('USER_KEY_MCP_ONLY');
+		}
 		expect((await call('auth/signup', userKey, { body: { login: 'y', password: 'yyyy-pass1' } })).status).toBe(401);
-		expect((await call('query', userKey, { database: 'plain', body: select })).status).toBe(401);
-		expect((await call('query', 'dbxk_no.no', { database: 'nothing', body: select })).status).toBe(401);
 		expect((await call('auth/keys', rw, { user: token })).body.keys).toMatchObject([{ label: '내 도구', write: false }]);
 		expect((await call(`auth/keys/${made.body.id}`, rw, { method: 'DELETE', user: token })).body.ok).toBe(true);
-		expect((await call('query', userKey, { body: select })).status).toBe(401);
+		expect((await viaMcp(userKey, select.sql)).status).toBe(401);
 	});
 
 	test('일반 DB의 방식으로는 암호 DB를 열 수 없다', async () => {
@@ -270,7 +286,7 @@ describe('관리 화면의 MCP용 키', () => {
 		await expect(masterKeys(record, 'owner', 'wrong-pass1', { intent: 'list' })).rejects.toThrow();
 
 		const select = { database: 'keys', body: { sql: 'SELECT body FROM notes' } };
-		expect((await call('query', issued.userKey!, select)).status).toBe(200);
+		expect((await viaMcp(issued.userKey!, select.body.sql, 'keys')).status).toBe(200);
 		const [used] = (await owner({ intent: 'list' })).userKeys;
 		expect(Math.abs(Date.now() - used.lastUsedAt!)).toBeLessThan(60_000);
 
@@ -286,12 +302,12 @@ describe('관리 화면의 MCP용 키', () => {
 
 		const renewed = await owner({ intent: 'reissue', id: item.id });
 		expect(await revealMasterKey(record, 'owner', 'owner-pass1', renewed.userKeys[0].id)).toBe(renewed.userKey!);
-		expect((await call('query', issued.userKey!, select)).status).toBe(401);
-		expect((await call('query', renewed.userKey!, select)).status).toBe(200);
+		expect((await viaMcp(issued.userKey!, select.body.sql, 'keys')).status).toBe(401);
+		expect((await viaMcp(renewed.userKey!, select.body.sql, 'keys')).status).toBe(200);
 		expect(renewed.userKeys).toMatchObject([{ label: '노트북', write: false }]);
 
 		expect((await owner({ intent: 'revoke', id: renewed.userKeys[0].id })).userKeys).toEqual([]);
-		expect((await call('query', renewed.userKey!, select)).status).toBe(401);
+		expect((await viaMcp(renewed.userKey!, select.body.sql, 'keys')).status).toBe(401);
 		await expect(owner({ intent: 'revoke', id: item.id })).rejects.toThrow('키를 찾을 수 없습니다');
 	});
 });
@@ -357,7 +373,7 @@ describe('암호 DB MCP', () => {
 			resource: 'http://localhost/api/tester/notes/mcp'
 		}).toString();
 		const result = await readAuthorization(url, account);
-		expect(result).toMatchObject({ ok: false, message: expect.stringContaining('사용자 키') });
+		expect(result).toMatchObject({ ok: false, message: expect.stringContaining('MCP용 키') });
 	});
 
 	test('batch는 전부 실행하거나 전부 되돌린다', async () => {
@@ -369,16 +385,7 @@ describe('암호 DB MCP', () => {
 		expect((await tool(full, 'batch', { statements: [insert('three'), { sql: 'DROP TABLE notes' }] })).isError).toBe(true);
 		expect(await count()).toBe(before + 2);
 
-		// HTTP: 사용자 키 하나로, 또는 DB 키와 함께. 읽기 키는 쓰지 못한다.
-		const post = (key: string, statements: unknown, user?: string) =>
-			call('batch', key, { database: 'notes', user, body: { statements } });
-		expect((await post(full, [insert('http'), { sql: 'SELECT body FROM notes WHERE body = $b', params: { b: 'http' } }])).body.results[1].rows).toEqual([['http']]);
-		expect((await post(dbKey, [insert('with-db-key')], full)).status).toBe(200);
-		expect((await post(reader, [insert('no')])).status).toBe(403);
-		expect((await post(dbKey, [insert('no')])).status).toBe(401);
-		expect((await post(full, [])).status).toBe(400);
-		expect((await post(full, 'nope')).status).toBe(400);
-		expect(await count()).toBe(before + 4);
+		expect((await tool(full, 'batch', { statements: [] })).isError).toBe(true);
 	});
 
 	test('DB 키와 다른 DB의 주소, 틀린 키는 연결되지 않는다', async () => {

@@ -37,7 +37,7 @@ export class DibiBoxError extends Error {
 export interface Options {
 	/** 관리 화면의 데이터베이스 상세에 보이는 HTTP 주소. 예: https://db.example.com/api/me/blog */
 	url: string;
-	/** dbx_ro_ 또는 dbx_rw_ 로 시작하는 API 키. 암호 DB의 사용자 키(dbxk_)도 됩니다. */
+	/** dbx_ro_ 또는 dbx_rw_ 로 시작하는 API 키. */
 	key: string;
 	/** 암호 DB에서 로그인한 사용자의 접속 열쇠. 보통은 client.as(token)을 씁니다. */
 	user?: string;
@@ -106,10 +106,10 @@ export interface Client {
 		/** 돌려주는 복구 키는 다시 볼 수 없으니 사용자에게 바로 보여 주세요. */
 		signup(login: string, password: string): Promise<{ userId: string; recoveryKey: string }>;
 		login(login: string, password: string): Promise<{ token: string; expiresAt: number }>;
-		/** 새 복구 키를 돌려줍니다. 로그인은 모두 끊기고 사용자 키는 남습니다. */
+		/** 새 복구 키를 돌려줍니다. 로그인은 모두 끊기고 MCP용 키는 남습니다. */
 		recover(login: string, recoveryKey: string, newPassword: string): Promise<{ recoveryKey: string }>;
 		logout(): Promise<void>;
-		/** MCP용 사용자 키를 만듭니다. 키는 이때 한 번만 받습니다. */
+		/** MCP용 키를 만듭니다. 키는 이때 한 번만 받습니다. */
 		createKey(password: string, options?: { label?: string; write?: boolean; days?: number }): Promise<{ id: string; key: string; expiresAt: number | null }>;
 		keys(): Promise<UserKey[]>;
 		revokeKey(id: string): Promise<void>;
