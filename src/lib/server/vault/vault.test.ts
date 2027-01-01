@@ -27,9 +27,9 @@ beforeAll(() => {
 		}
 	]);
 	aliceRecovery = vault.signup('alice', 'alice-pass1').recoveryKey;
-	vault.signup('bob', 'bobby-pass2');
+	vault.signup('bobby', 'bobby-pass2');
 	alice = { apiKey: issue(vault, 'alice', 'alice-pass1') };
-	bob = { apiKey: issue(vault, 'bob', 'bobby-pass2') };
+	bob = { apiKey: issue(vault, 'bobby', 'bobby-pass2') };
 	vault.run(alice, "INSERT INTO accounts (title) VALUES ('현금')");
 	vault.run(alice, `INSERT INTO entries (account_id, memo, amount) SELECT id, '${SECRET}', 1000 FROM accounts`);
 	vault.run(alice, "INSERT INTO entries (memo, amount) VALUES ('둘째', 2500)");
@@ -173,7 +173,8 @@ describe('열쇠', () => {
 	});
 
 	test('가입 규칙', () => {
-		expect(() => vault.signup('a@b.c', 'abcd1234')).toThrow('@');
+		for (const login of ['a@b.c', 'abc', '홍길동님', 'two words'])
+			expect(() => vault.signup(login, 'abcd1234')).toThrow('4자');
 		expect(() => vault.signup('carol', 'abcdefgh')).toThrow('8자');
 		expect(() => vault.signup('Alice', 'abcd1234')).toThrow('이미');
 	});
@@ -188,7 +189,7 @@ describe('열쇠', () => {
 	});
 
 	test('관리자가 아이디로 삭제하면 그 사용자의 것만 모두 사라진다', () => {
-		expect(vault.adminDelete('bob')).toBe(true);
+		expect(vault.adminDelete('bobby')).toBe(true);
 		expect(() => vault.run(bob, 'SELECT 1')).toThrow();
 		expect(raw<{ n: number }>('SELECT count(*) AS n FROM t3')).toEqual([{ n: 2 }]);
 		expect(raw<{ n: number }>('SELECT count(*) AS n FROM _users')).toEqual([{ n: 1 }]);
@@ -438,7 +439,7 @@ describe('접속 열쇠와 사용자 키', () => {
 	beforeAll(() => {
 		own = Vault.create(file(), [{ name: 'notes', columns: { body: 'TEXT' } }], () => now);
 		own.signup('iris', 'iris-pass1');
-		own.signup('jun', 'junn-pass1');
+		own.signup('junho', 'junn-pass1');
 	});
 	afterAll(() => own.close());
 
@@ -502,7 +503,7 @@ describe('접속 열쇠와 사용자 키', () => {
 		const made = own.createApiKey(token, 'iris-pass1', { label: '내 노트북 AI' });
 		expect(own.listKeys(token).find((k) => k.id === made.id)?.label).toBe('내 노트북 AI');
 		expect(readFileSync(file()).toString('utf8')).not.toContain('내 노트북 AI');
-		const jun = own.login('jun', 'junn-pass1').token;
+		const jun = own.login('junho', 'junn-pass1').token;
 		expect(own.listKeys(jun)).toEqual([]);
 		expect(own.revokeKey(jun, made.id)).toBe(false);
 		expect(own.revokeKey(token, made.id)).toBe(true);

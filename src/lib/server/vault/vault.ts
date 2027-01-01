@@ -460,7 +460,9 @@ export class Vault {
 	}
 
 	private checkLogin(login: string) {
-		if (!login.trim() || login.includes('@')) throw new VaultError('INVALID_LOGIN', '아이디에는 @를 쓸 수 없습니다.');
+		// 대소문자는 loginHash에서 구분하지 않는다. 만들 때만 확인해, 규칙이 바뀌어도 기존 아이디는 로그인된다.
+		if (!/^[A-Za-z0-9_.-]{4,}$/.test(login.trim()))
+			throw new VaultError('INVALID_LOGIN', '아이디는 영문, 숫자, _ - . 로 4자 이상이어야 합니다.');
 	}
 
 	private loginHash(login: string) {

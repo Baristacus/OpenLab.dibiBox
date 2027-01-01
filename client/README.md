@@ -33,8 +33,8 @@ DB 키(`dbx_rw_`)로 클라이언트를 만들고, 로그인해 받은 접속 �
 ```ts
 const site = createClient({ url, key: process.env.DIBIBOX_KEY! });
 
-const { recoveryKey } = await site.auth.signup('kim', password); // 복구 키는 사용자에게 바로 보여 줍니다.
-const { token } = await site.auth.login('kim', password); // 서비스의 세션에 담아 둡니다.
+const { recoveryKey } = await site.auth.signup('gildong', password); // 복구 키는 사용자에게 바로 보여 줍니다.
+const { token } = await site.auth.login('gildong', password); // 서비스의 세션에 담아 둡니다.
 
 const db = site.as(token);
 await db.exec('INSERT INTO memos (body) VALUES ($body)', { body: '첫 메모' });

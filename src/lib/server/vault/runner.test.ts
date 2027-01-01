@@ -28,9 +28,9 @@ const count = async () => (await pool.call(path, 'run', auth, 'SELECT count(*) F
 describe('암호 DB 실행기', () => {
 	test('첫 사용자와 함께 만들고, 실패하면 파일을 남기지 않는다', async () => {
 		const bad = join(dir, 'bad.db');
-		await expect(pool.create(bad, tables, 'bob', 'short')).rejects.toMatchObject({ code: 'WEAK_PASSWORD' });
+		await expect(pool.create(bad, tables, 'bobby', 'short')).rejects.toMatchObject({ code: 'WEAK_PASSWORD' });
 		expect(existsSync(bad)).toBe(false);
-		await expect(pool.create(path, tables, 'bob', 'bobby-pass2')).rejects.toMatchObject({ code: 'DATABASE_EXISTS' });
+		await expect(pool.create(path, tables, 'bobby', 'bobby-pass2')).rejects.toMatchObject({ code: 'DATABASE_EXISTS' });
 		expect(existsSync(path)).toBe(true);
 	});
 

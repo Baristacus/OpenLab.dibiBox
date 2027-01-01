@@ -131,7 +131,7 @@
 				</p>
 				<h3 class={sub}>만들기</h3>
 				<ol class={steps}>
-					<li>새 데이터베이스의 종류를 <strong>암호 DB</strong>로 고르고, 첫 사용자의 아이디와 비밀번호를 입력합니다. dibiBox 로그인 계정과는 별개입니다.</li>
+					<li>새 데이터베이스의 종류를 <strong>암호 DB</strong>로 고르고, 첫 사용자의 아이디와 비밀번호를 입력합니다. 아이디는 영문, 숫자, <code>_ - .</code>로 4자 이상이고 대소문자를 구분하지 않습니다. dibiBox 로그인 계정과는 별개입니다.</li>
 					<li>한 번만 보여 주는 <strong>복구 키</strong>를 옮겨 적습니다.</li>
 					<li><strong>테이블</strong> 탭에서 테이블과 열을 만듭니다. <code>id</code>와 <code>user_id</code>는 자동으로 들어갑니다.</li>
 				</ol>
