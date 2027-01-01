@@ -26,6 +26,28 @@ await db.batch([{ sql: 'DELETE FROM tags' }, { sql: 'DELETE FROM posts' }]); // 
 
 실패하면 `DibiBoxError`를 던집니다. `status`와 `code`(`SQL_ERROR`, `READ_ONLY_KEY`, `QUERY_TIMEOUT` 등)로 구분합니다.
 
+## 암호 DB
+
+DB 키(`dbx_rw_`)로 클라이언트를 만들고, 로그인해 받은 접속 열쇠로 `as()`를 부릅니다. 그 뒤의 `query`, `exec`는 그 사용자의 행만 다룹니다.
+
+```ts
+const site = createClient({ url, key: process.env.DIBIBOX_KEY! });
+
+const { recoveryKey } = await site.auth.signup('kim', password); // 복구 키는 사용자에게 바로 보여 줍니다.
+const { token } = await site.auth.login('kim', password); // 서비스의 세션에 담아 둡니다.
+
+const db = site.as(token);
+await db.exec('INSERT INTO memos (body) VALUES ($body)', { body: '첫 메모' });
+await db.all('SELECT * FROM memos');
+
+const { key } = await db.auth.createKey(password, { label: 'AI', write: false }); // MCP용 사용자 키
+await db.auth.keys();
+await db.auth.logout();
+```
+
+- `batch`와 `migrate`는 쓸 수 없습니다.
+- Drizzle은 비운 열에 `null`을 보냅니다. `id`는 `text('id').primaryKey().$defaultFn(() => Bun.randomUUIDv7())`처럼 직접 만들고, `user_id`는 스키마에 넣지 않습니다. `db.batch()`도 쓸 수 없습니다.
+
 ## Drizzle
 
 ```ts

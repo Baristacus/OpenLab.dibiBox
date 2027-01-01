@@ -22,6 +22,7 @@
 		['start', '처음 시작하기'],
 		['app', '앱에서 연결하기'],
 		['ai', 'AI 도구 연결하기'],
+		['vault', '암호 DB'],
 		['storage', '파일 저장소'],
 		['safety', '백업과 보안'],
 		['trouble', '자주 겪는 문제']
@@ -119,6 +120,38 @@
 					<li>같은 탭에서 이 데이터베이스용 <strong>스킬 문서</strong>를 받을 수 있습니다.</li>
 					<li>읽기만 맡길 때는 읽기 권한으로 연결하세요. 그러면 데이터를 바꾸는 도구가 보이지 않습니다.</li>
 					<li>읽기 및 쓰기로 연결하면 <code>migrate</code> 도구로 구조를 한 번에 바꿀 수 있습니다. 실패하면 전부 되돌리고, 적용하기 전에 사본에서 시험할 수도 있습니다.</li>
+				</ul>
+			</section>
+
+			<section id="vault" class={card}>
+				<h2 class={title}>암호 DB</h2>
+				<p>
+					값을 사용자마다 따로 잠가 저장하는 데이터베이스입니다. 남이(관리자 포함) 읽으면 안 되는 데이터를 둘 때 씁니다. 데이터베이스를
+					만들 때 종류를 고르며, 나중에 바꿀 수 없습니다.
+				</p>
+				<h3 class={sub}>만들기</h3>
+				<ol class={steps}>
+					<li>새 데이터베이스의 종류를 <strong>암호 DB</strong>로 고르고, 첫 사용자의 아이디와 비밀번호를 입력합니다. dibiBox 로그인 계정과는 별개입니다.</li>
+					<li>한 번만 보여 주는 <strong>복구 키</strong>를 옮겨 적습니다.</li>
+					<li><strong>테이블</strong> 탭에서 테이블과 열을 만듭니다. <code>id</code>와 <code>user_id</code>는 자동으로 들어갑니다.</li>
+				</ol>
+				<p><strong>비밀번호와 복구 키를 모두 잃으면 그 데이터는 누구도 열 수 없습니다.</strong></p>
+				<h3 class={sub}>AI 도구 연결하기</h3>
+				<ol class={steps}>
+					<li><strong>API 키</strong> 탭의 <strong>사용자 키</strong>에서 암호 DB의 아이디와 비밀번호를 넣고 발급합니다.</li>
+					<li>같은 탭의 <strong>MCP 연결</strong> 명령으로 연결합니다. 그 사용자의 데이터만 보입니다.</li>
+				</ol>
+				<p>조회한 내용은 연결한 AI 서비스로 전달됩니다.</p>
+				<h3 class={sub}>내 서비스에서 쓰기</h3>
+				<p>서비스의 서버가 DB 키로 로그인 요청을 보내고, 받은 접속 열쇠를 <code>x-dibibox-user</code> 헤더에 담아 요청합니다.</p>
+				{@render code(`curl ${origin}/api/${account}/암호DB이름/auth/login \\\n  -H "Authorization: Bearer $DIBIBOX_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"login": "아이디", "password": "비밀번호"}'`, '로그인 명령')}
+				<p>가입, 복구, 탈퇴, 사용자 키 주소는 저장소의 README와 <code>client</code> 폴더에 있습니다.</p>
+				<h3 class={sub}>알아 둘 점</h3>
+				<ul class={list}>
+					<li>관리 화면에는 데이터 조회와 SQL 실행이 없습니다. <code>/batch</code>, <code>/migrate</code>, OAuth 연결도 없습니다.</li>
+					<li>테이블과 열의 이름, 행 수는 잠그지 않습니다.</li>
+					<li>서버의 프로그램을 고칠 수 있는 사람이 요청을 가로채는 것은 막지 못합니다. HTTPS를 쓰세요.</li>
+					<li>사용자 한 명당 10만 행까지를 권장합니다.</li>
 				</ul>
 			</section>
 

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from '../src/lib/server/api/app.ts';
-import { createDatabase } from '../src/lib/server/db/databases.ts';
+import { createDatabase, createVaultDatabase } from '../src/lib/server/db/databases.ts';
 import { closeSystemDb, systemDb } from '../src/lib/server/db/system.ts';
 import { issueKey } from '../src/lib/server/keys/index.ts';
 import { createClient, toNamed, type Client } from './dibibox.ts';
@@ -60,6 +60,43 @@ describe('client', () => {
 			rw.batch([{ sql: "INSERT INTO posts (title) VALUES ('x')" }, { sql: 'INSERT INTO nowhere VALUES (1)' }])
 		).rejects.toMatchObject({ code: 'SQL_ERROR' });
 		expect(await ro.get('SELECT count(*) AS n FROM posts')).toEqual({ n: 1 });
+	});
+});
+
+describe('암호 DB', () => {
+	test('가입, 로그인, 사용자별 데이터, 사용자 키, Drizzle', async () => {
+		const { record } = await createVaultDatabase({ id: '1', name: 'tester' }, 'vault', [{ name: 'memos', columns: { body: 'TEXT' } }], 'owner', 'owner-pass1');
+		const options = { url: 'http://localhost/api/tester/vault', fetch: (url: string, init: RequestInit) => app.handle(new Request(url, init)) };
+		const site = createClient({ ...options, key: issueKey(record.id, 'site', 'rw') });
+		const { recoveryKey } = await site.auth.signup('kim', 'kim-pass123');
+		const me = site.as((await site.auth.login('kim', 'kim-pass123')).token);
+		await me.exec('INSERT INTO memos (body) VALUES ($body)', { body: 'kim의 메모' });
+		expect(await me.all('SELECT body FROM memos')).toEqual([{ body: 'kim의 메모' }]);
+		const owner = site.as((await site.auth.login('owner', 'owner-pass1')).token);
+		expect(await owner.all('SELECT body FROM memos')).toEqual([]);
+
+		// MCP용 사용자 키는 그것 하나로 연결한다.
+		const made = await me.auth.createKey('kim-pass123', { label: 'agent', write: false });
+		const agent = createClient({ ...options, key: made.key });
+		expect(await agent.all('SELECT body FROM memos')).toEqual([{ body: 'kim의 메모' }]);
+		expect(await me.auth.keys()).toMatchObject([{ id: made.id, label: 'agent', write: false, expiresAt: null }]);
+		await me.auth.revokeKey(made.id);
+		expect(await agent.query('SELECT 1').catch((error) => error)).toMatchObject({ status: 401 });
+
+		// Drizzle은 비운 열에 null을 보내므로 id는 직접 만들고 user_id는 스키마에 두지 않는다.
+		const memos = sqliteTable('memos', { id: text('id').primaryKey().$defaultFn(() => Bun.randomUUIDv7()), body: text('body') });
+		const db = drizzleDibiBox(me);
+		const [added] = await db.insert(memos).values({ body: 'drizzle' }).returning();
+		expect(await db.select().from(memos).where(eq(memos.id, added.id)).get()).toEqual({ id: added.id, body: 'drizzle' });
+
+		await site.auth.recover('kim', recoveryKey, 'kim-pass456');
+		expect(await me.all('SELECT 1').catch((error) => error)).toMatchObject({ status: 401 });
+		const again = site.as((await site.auth.login('kim', 'kim-pass456')).token);
+		await again.auth.reissueRecovery('kim-pass456');
+		await again.auth.logout();
+		const last = site.as((await site.auth.login('kim', 'kim-pass456')).token);
+		await last.auth.withdraw('kim-pass456');
+		expect(await site.auth.login('kim', 'kim-pass456').catch((error) => error)).toMatchObject({ status: 401 });
 	});
 });
 

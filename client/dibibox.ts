@@ -37,8 +37,10 @@ export class DibiBoxError extends Error {
 export interface Options {
 	/** 관리 화면의 데이터베이스 상세에 보이는 HTTP 주소. 예: https://db.example.com/api/me/blog */
 	url: string;
-	/** dbx_ro_ 또는 dbx_rw_ 로 시작하는 API 키 */
+	/** dbx_ro_ 또는 dbx_rw_ 로 시작하는 API 키. 암호 DB의 사용자 키(dbxk_)도 됩니다. */
 	key: string;
+	/** 암호 DB에서 로그인한 사용자의 접속 열쇠. 보통은 client.as(token)을 씁니다. */
+	user?: string;
 	fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
@@ -69,15 +71,67 @@ export function toNamed(sql: string, values: unknown[]) {
 	return { sql: named, params };
 }
 
-export function createClient({ url, key, fetch: send = fetch }: Options) {
+export interface UserKey {
+	id: string;
+	label: string;
+	write: boolean;
+	/** 밀리초 시각. 만료가 없으면 null입니다. */
+	expiresAt: number | null;
+	createdAt: number;
+}
+
+export interface Client {
+	/** 읽기 전용으로 실행합니다. */
+	query(sql: string, params?: Params): Promise<QueryResult>;
+	/** 읽은 결과를 열 이름을 가진 객체로 돌려줍니다. 열 이름이 겹치면 AS로 구분하세요. */
+	all<T = Record<string, unknown>>(sql: string, params?: Params): Promise<T[]>;
+	/** 첫 행. 없으면 undefined. */
+	get<T = Record<string, unknown>>(sql: string, params?: Params): Promise<T | undefined>;
+	/** 쓰기 문장 하나. 읽기 및 쓰기 키가 필요합니다. */
+	exec(sql: string, params?: Params): Promise<ExecResult>;
+	/** 여러 문장을 한 묶음으로 실행합니다. 하나라도 실패하면 전부 되돌립니다. 암호 DB에서는 쓸 수 없습니다. */
+	batch(statements: { sql: string; params?: Params }[]): Promise<ExecResult[]>;
+	/**
+	 * 마이그레이션 SQL(drizzle-kit, Prisma가 만든 파일 그대로)을 한 번에 적용합니다. 실패하거나 외래 키 참조가
+	 * 깨지면 전부 되돌립니다. 적용 직전 상태는 관리 화면에서 되돌릴 수 있습니다. 같은 파일을 두 번 적용하지 마세요.
+	 * 암호 DB에서는 쓸 수 없습니다.
+	 */
+	migrate(sql: string): Promise<{ statements: number; changes: Record<'created' | 'altered' | 'dropped', { type: string; name: string }[]> }>;
+	/** 암호 DB에서는 { name, columns } 목록입니다. */
+	schema(): Promise<{ tables: { name: string; type: string; sql: string }[] }>;
+	/** 암호 DB: 이 사용자로 실행하는 클라이언트. token은 auth.login이 준 접속 열쇠입니다. */
+	as(token: string): Client;
+	/** 암호 DB의 가입과 로그인. signup, login, recover를 뺀 나머지는 as(token)에서 부릅니다. */
+	auth: {
+		/** 돌려주는 복구 키는 다시 볼 수 없으니 사용자에게 바로 보여 주세요. */
+		signup(login: string, password: string): Promise<{ userId: string; recoveryKey: string }>;
+		login(login: string, password: string): Promise<{ token: string; expiresAt: number }>;
+		/** 새 복구 키를 돌려줍니다. 로그인은 모두 끊기고 사용자 키는 남습니다. */
+		recover(login: string, recoveryKey: string, newPassword: string): Promise<{ recoveryKey: string }>;
+		logout(): Promise<void>;
+		/** MCP용 사용자 키를 만듭니다. 키는 이때 한 번만 받습니다. */
+		createKey(password: string, options?: { label?: string; write?: boolean; days?: number }): Promise<{ id: string; key: string; expiresAt: number | null }>;
+		keys(): Promise<UserKey[]>;
+		revokeKey(id: string): Promise<void>;
+		reissueRecovery(password: string): Promise<{ recoveryKey: string }>;
+		/** 이 사용자와 그 데이터를 모두 지웁니다. 되돌릴 수 없습니다. */
+		withdraw(password: string): Promise<void>;
+	};
+}
+
+export function createClient({ url, key, user, fetch: send = fetch }: Options): Client {
 	if ('document' in globalThis) throw new Error('dibiBox 클라이언트는 서버에서만 씁니다. 브라우저에 넣으면 API 키가 드러납니다.');
 	if (!url || !key) throw new Error('url과 key가 필요합니다.');
 	const base = url.replace(/\/+$/, '');
 
-	async function call<T>(path: string, body?: unknown): Promise<T> {
+	async function call<T>(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
 		const response = await send(`${base}/${path}`, {
-			method: body ? 'POST' : 'GET',
-			headers: { authorization: `Bearer ${key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+			method,
+			headers: {
+				authorization: `Bearer ${key}`,
+				...(user ? { 'x-dibibox-user': user } : {}),
+				...(body ? { 'content-type': 'application/json' } : {})
+			},
 			body: body ? JSON.stringify(body) : undefined
 		});
 		const data = (await response.json().catch(() => null)) as any;
@@ -92,13 +146,11 @@ export function createClient({ url, key, fetch: send = fetch }: Options) {
 
 	const written = (result: ExecResult) => (result.rows ? { ...result, rows: decodeRows(result.rows) } : result);
 
-	/** 읽기 전용으로 실행합니다. */
 	async function query(sql: string, params: Params = {}): Promise<QueryResult> {
 		const result = await call<QueryResult>('query', { sql, params: check(params) });
 		return { ...result, rows: decodeRows(result.rows) };
 	}
 
-	/** 읽은 결과를 열 이름을 가진 객체로 돌려줍니다. 열 이름이 겹치면 AS로 구분하세요. */
 	async function all<T = Record<string, unknown>>(sql: string, params?: Params): Promise<T[]> {
 		const { columns, rows } = await query(sql, params);
 		return rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])) as T);
@@ -107,29 +159,32 @@ export function createClient({ url, key, fetch: send = fetch }: Options) {
 	return {
 		query,
 		all,
-		/** 첫 행. 없으면 undefined. */
 		get: async <T = Record<string, unknown>>(sql: string, params?: Params): Promise<T | undefined> =>
 			(await all<T>(sql, params))[0],
-		/** 쓰기 문장 하나. 읽기 및 쓰기 키가 필요합니다. */
 		exec: async (sql: string, params: Params = {}) =>
 			written(await call<ExecResult>('exec', { sql, params: check(params) })),
-		/** 여러 문장을 한 묶음으로 실행합니다. 하나라도 실패하면 전부 되돌립니다. */
 		batch: async (statements: { sql: string; params?: Params }[]) => {
 			for (const { params } of statements) if (params) check(params);
 			const { results } = await call<{ results: ExecResult[] }>('batch', { statements });
 			return results.map(written);
 		},
-		/**
-		 * 마이그레이션 SQL(drizzle-kit, Prisma가 만든 파일 그대로)을 한 번에 적용합니다. 실패하거나 외래 키 참조가
-		 * 깨지면 전부 되돌립니다. 적용 직전 상태는 관리 화면에서 되돌릴 수 있습니다. 같은 파일을 두 번 적용하지 마세요.
-		 */
 		migrate: (sql: string) =>
 			call<{ statements: number; changes: Record<'created' | 'altered' | 'dropped', { type: string; name: string }[]> }>(
 				'migrate',
 				{ sql }
 			),
-		schema: () => call<{ tables: { name: string; type: string; sql: string }[] }>('schema')
+		schema: () => call('schema'),
+		as: (token) => createClient({ url, key, user: token, fetch: send }),
+		auth: {
+			signup: (login, password) => call('auth/signup', { login, password }),
+			login: (login, password) => call('auth/login', { login, password }),
+			recover: (login, recoveryKey, newPassword) => call('auth/recover', { login, recoveryKey, newPassword }),
+			logout: async () => void (await call('auth/logout', undefined, 'POST')),
+			createKey: (password, options = {}) => call('auth/keys', { ...options, password }),
+			keys: async () => (await call<{ keys: UserKey[] }>('auth/keys')).keys,
+			revokeKey: async (id) => void (await call(`auth/keys/${encodeURIComponent(id)}`, undefined, 'DELETE')),
+			reissueRecovery: (password) => call('auth/recovery-key', { password }),
+			withdraw: async (password) => void (await call('auth/withdraw', { password }))
+		}
 	};
 }
-
-export type Client = ReturnType<typeof createClient>;
