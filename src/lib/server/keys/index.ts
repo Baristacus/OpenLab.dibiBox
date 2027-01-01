@@ -1,6 +1,6 @@
 import { AppError } from '../errors.ts';
 import { seal, unseal } from '../secrets.ts';
-import { newId, systemDb } from '../db/system.ts';
+import { newId, systemDb, USED_INTERVAL } from '../db/system.ts';
 import type { DbRecord } from '../db/databases.ts';
 
 export type Permission = 'ro' | 'rw';
@@ -104,7 +104,10 @@ export function authenticate(header: string | null, account: string, database: s
 		| (DbRecord & { key_id: string; permission: Permission })
 		| null;
 	if (!row) throw denied;
-	systemDb().query('UPDATE api_keys SET last_used_at = $now WHERE id = $id').run({ now: Date.now(), id: row.key_id });
+	const now = Date.now();
+	systemDb()
+		.query('UPDATE api_keys SET last_used_at = $now WHERE id = $id AND (last_used_at IS NULL OR last_used_at <= $before)')
+		.run({ now, before: now - USED_INTERVAL, id: row.key_id });
 	const { key_id: _, permission, ...record } = row;
 	return { record: record as DbRecord, permission };
 }

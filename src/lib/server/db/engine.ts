@@ -109,7 +109,7 @@ export async function migrate(record: DbRecord, script: string, dryRun = false) 
 		keep: beforeMigratePath(record),
 		dryRun
 	});
-	touchDatabase(record);
+	touchDatabase(record, true);
 	return result;
 }
 

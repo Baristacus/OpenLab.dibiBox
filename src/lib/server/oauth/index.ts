@@ -1,5 +1,5 @@
 import { AppError } from '../errors.ts';
-import { newId, systemDb } from '../db/system.ts';
+import { newId, systemDb, USED_INTERVAL } from '../db/system.ts';
 import type { DbRecord } from '../db/databases.ts';
 import { hashToken, randomToken, type Permission } from '../keys/index.ts';
 
@@ -170,7 +170,10 @@ export function authenticateToken(token: string, account: string, database: stri
 		| (DbRecord & { grant_id: string; permission: Permission })
 		| null;
 	if (!row) throw new AppError(401, 'UNAUTHORIZED', '토큰이 만료되었거나 이 데이터베이스에서 쓸 수 없습니다.');
-	systemDb().query('UPDATE oauth_grants SET last_used_at = $now WHERE id = $id').run({ now: Date.now(), id: row.grant_id });
+	const now = Date.now();
+	systemDb()
+		.query('UPDATE oauth_grants SET last_used_at = $now WHERE id = $id AND (last_used_at IS NULL OR last_used_at <= $before)')
+		.run({ now, before: now - USED_INTERVAL, id: row.grant_id });
 	const { grant_id: _, permission, ...record } = row;
 	return { record: record as DbRecord, permission };
 }

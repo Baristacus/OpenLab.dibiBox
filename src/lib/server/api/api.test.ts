@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { app } from './app.ts';
 import { databaseSpec, docsPage } from './spec.ts';
 import { schema } from '../db/engine.ts';
 import { skillFile } from '../mcp/guide.ts';
-import { closeSystemDb, systemDb } from '../db/system.ts';
+import { closeSystemDb, dataDir, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, restoreDatabase } from '../db/databases.ts';
 import { issueKey, listKeys, reissueKey } from '../keys/index.ts';
 
@@ -150,6 +151,33 @@ describe('HTTP API', () => {
 		await restoreDatabase(main, backup);
 		expect((await call('query', ro, { sql: 'SELECT count(*) FROM t' })).body.rows).toEqual([[2]]);
 		await expect(restoreDatabase(main, new TextEncoder().encode('not a database'))).rejects.toThrow();
+	});
+});
+
+describe('last used', () => {
+	test('writes the time and size at most once a minute, so repeated reads do not write system.db', async () => {
+		const version = () => (other.query('PRAGMA data_version').get() as { data_version: number }).data_version;
+		const other = new Database(join(dataDir(), 'system.db'), { readonly: true });
+		const age = (ms: number) => {
+			systemDb().run(`UPDATE api_keys SET last_used_at = ${Date.now() - ms}`);
+			systemDb().run(`UPDATE databases SET last_used_at = ${Date.now() - ms}`);
+		};
+		const used = () => systemDb().query('SELECT min(last_used_at) AS t FROM api_keys WHERE last_used_at IS NOT NULL').get() as { t: number };
+		try {
+			await call('query', ro, { sql: 'SELECT 1' });
+			const before = version();
+			for (let i = 0; i < 5; i++) await call('query', ro, { sql: 'SELECT 1' });
+			expect(version()).toBe(before);
+
+			age(61_000);
+			const old = used().t;
+			const aged = version();
+			await call('query', ro, { sql: 'SELECT 1' });
+			expect(version()).not.toBe(aged);
+			expect(systemDb().query('SELECT max(last_used_at) AS t FROM api_keys').get()).not.toEqual({ t: old });
+		} finally {
+			other.close();
+		}
 	});
 });
 

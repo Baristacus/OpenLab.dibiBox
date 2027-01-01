@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } fr
 import { dirname, join } from 'node:path';
 import { AppError } from '../errors.ts';
 import { assertName } from './names.ts';
-import { dataDir, newId, systemDb } from './system.ts';
+import { dataDir, newId, systemDb, USED_INTERVAL } from './system.ts';
 import { runner } from './runner.ts';
 import { vaultRunner } from '../vault/runner.ts';
 import { asAppError } from '../vault/limit.ts';
@@ -145,16 +145,20 @@ export async function deleteDatabase(accountId: string, name: string) {
 }
 
 /** 데이터베이스를 썼거나 읽은 뒤 크기와 마지막 사용 시각을 남긴다. */
-export function touchDatabase(record: DbRecord) {
+/** 크기와 마지막 사용 시각을 기록한다. changed는 복원, 구조 변경처럼 바로 반영할 때 쓴다. */
+export function touchDatabase(record: DbRecord, changed = false) {
 	const path = filePath(record);
 	// SQL을 기다리는 사이에 지워졌을 수 있다. 보조 파일(-wal)은 다른 실행기가 닫으면서 언제든 없어지므로,
 	// 있는지 확인한 뒤 읽지 않고 한 번에 읽는다.
 	const file = statSync(path, { throwIfNoEntry: false });
 	if (!file) return;
 	const size = file.size + (statSync(path + '-wal', { throwIfNoEntry: false })?.size ?? 0);
+	const now = Date.now();
 	systemDb()
-		.query('UPDATE databases SET size_bytes = $size, last_used_at = $now WHERE id = $id')
-		.run({ size, now: Date.now(), id: record.id });
+		.query(
+			'UPDATE databases SET size_bytes = $size, last_used_at = $now WHERE id = $id AND (last_used_at IS NULL OR last_used_at <= $before)'
+		)
+		.run({ size, now, before: changed ? now : now - USED_INTERVAL, id: record.id });
 }
 
 export function backupDatabase(record: DbRecord): Uint8Array<ArrayBuffer> {
@@ -197,7 +201,7 @@ export async function restoreDatabase(record: DbRecord, bytes: Uint8Array) {
 			writeFileSync(`${path}.before-restore`, backupDatabase(record), { mode: 0o600 });
 			removeSidecars(path);
 			renameSync(temp, path);
-			touchDatabase(record);
+			touchDatabase(record, true);
 		} finally {
 			rmSync(temp, { force: true });
 			removeSidecars(temp);

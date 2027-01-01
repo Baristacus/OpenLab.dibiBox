@@ -3,6 +3,13 @@ import { chmodSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { migrateToUuid } from './uuid-migration.ts';
 
+/**
+ * 마지막 사용 시각과 DB 크기를 다시 쓰기까지의 간격. 화면에 보이는 값이라 조금 늦어도 된다.
+ * 요청마다 쓰면 저장할 때마다 디스크 동기화를 기다려, 읽기 요청까지 느려진다.
+ * 조건에 맞는 행이 없는 UPDATE는 아무것도 쓰지 않는다.
+ */
+export const USED_INTERVAL = 60_000;
+
 export function dataDir() {
 	return resolve(process.env.DIBIBOX_DATA_DIR || 'data');
 }
