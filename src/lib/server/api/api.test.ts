@@ -153,6 +153,18 @@ describe('HTTP API', () => {
 	});
 });
 
+describe('query rows', () => {
+	test('keeps duplicate and unusual column names, and stops after 10,000 rows', async () => {
+		const query = async (sql: string) => (await call('query', ro, { sql })).body;
+		expect(await query('SELECT 1 AS a, 2 AS a')).toMatchObject({ columns: ['a', 'a'], rows: [[1, 2]] });
+		expect(await query('SELECT 1 AS "__proto__", 2 AS "constructor", NULL AS n')).toMatchObject({ rows: [[1, 2, null]] });
+		const series = (n: number) => `WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${n}) SELECT i FROM s`;
+		expect((await query(series(10_000))).rows).toHaveLength(10_000);
+		expect((await query(series(10_001))).error.code).toBe('TOO_MANY_ROWS');
+		expect(await query('SELECT 1 AS a WHERE 0')).toMatchObject({ columns: ['a'], rows: [] });
+	});
+});
+
 describe('MCP', () => {
 	const rpc = (key: string, method: string, params: unknown = {}) =>
 		call('mcp', key, { jsonrpc: '2.0', id: 1, method, params }, { accept: 'application/json, text/event-stream' });

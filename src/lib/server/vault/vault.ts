@@ -40,6 +40,8 @@ type Result = { columns: string[]; rows: unknown[][]; changes: number };
 export const CHANGED = '_changed';
 const MAX_VALUE = 16 * 1024 * 1024;
 const MAX_STATEMENTS = 500;
+/** 조회 결과의 행 수. 일반 DB와 같다. */
+const MAX_ROWS = 10_000;
 const DAY = 86_400_000;
 /** 접속 열쇠 만료를 늦추는 간격. 요청마다 쓰지 않는다. */
 const EXTEND_EVERY = 3_600_000;
@@ -354,7 +356,15 @@ export class Vault {
 				statement.setReadBigInts(true);
 				statement.setReturnArrays(true);
 				const columns = statement.columns().map((c) => c.name);
-				const rows = statement.all(params as Record<string, SQLInputValue>) as unknown as Value[][];
+				const values = params as Record<string, SQLInputValue>;
+				// 조회는 한 행씩 읽어 한도에서 멈춘다. 쓰기의 RETURNING은 일반 DB처럼 제한하지 않는다.
+				let rows: Value[][] = [];
+				if (uses[i].writes.size) rows = statement.all(values) as unknown as Value[][];
+				else
+					for (const row of statement.iterate(values)) {
+						if (rows.length >= MAX_ROWS) throw new VaultError('TOO_MANY_ROWS', `결과가 ${MAX_ROWS}행을 넘습니다. LIMIT을 쓰세요.`);
+						rows.push(row as unknown as Value[]);
+					}
 				memory.setAuthorizer(null);
 				// 이 문장이 직접 바꾼 행 수. 트리거가 바꾼 것은 세지 않는다.
 				const changes = uses[i].writes.size ? Number(memory.prepare('SELECT changes() AS n').get()!.n) : 0;

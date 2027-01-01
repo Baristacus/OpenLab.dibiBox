@@ -56,10 +56,16 @@ const work = {
 		const statement = db.prepare(sql);
 		try {
 			// 한 행씩 읽어, 한도를 넘는 결과를 통째로 메모리에 올리지 않는다.
+			const columns = statement.columnNames;
+			// 읽은 행은 객체라 열 이름이 겹치면 값이 사라진다. 그때만 values()로 한 번 더 실행한다.
+			const unique = new Set(columns).size === columns.length;
+			const rows = [];
 			let count = 0;
-			for (const _ of statement.iterate(params))
+			for (const row of statement.iterate(params)) {
 				if (++count > maxRows) throw Object.assign(new Error(), { code: 'TOO_MANY_ROWS' });
-			return { columns: statement.columnNames, rows: count ? statement.values(params) : [] };
+				if (unique) rows.push(columns.map((column) => row[column]));
+			}
+			return { columns, rows: unique || !count ? rows : statement.values(params) };
 		} finally {
 			statement.finalize();
 		}

@@ -117,6 +117,17 @@ describe('batch', () => {
 		expect(rows("SELECT count(*) FROM other WHERE v LIKE 'n%'")).toEqual([[500]]);
 	});
 
+	test('조회 결과는 10,000행까지다. 쓰기의 RETURNING은 제한하지 않는다', () => {
+		const series = (n: number) => `WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < ${n}) SELECT i FROM s`;
+		expect(rows(series(10_000))).toHaveLength(10_000);
+		expect(() => rows(series(10_001))).toThrow('10000행');
+		expect(() => batch(sql("INSERT INTO other (v) VALUES ('한도')"), sql(series(10_001)))).toThrow('10000행');
+		expect(rows("SELECT count(*) FROM other WHERE v = '한도'")).toEqual([[0]]);
+		const inserted = db.vault.run(db.me, `INSERT INTO other (v) SELECT 'r' || i FROM (${series(10_001)}) RETURNING v`);
+		expect([inserted.rows.length, inserted.changes]).toEqual([10_001, 10_001]);
+		db.vault.run(db.me, "DELETE FROM other WHERE v LIKE 'r%'");
+	}, 30_000);
+
 	test('파일에는 평문이 없다', () => {
 		batch(sql("INSERT INTO other (v) VALUES ('배치-평문금지')"), sql("UPDATE accounts SET note = '배치-평문금지2'"));
 		const raw = new Database(db.path);
