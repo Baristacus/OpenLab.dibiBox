@@ -42,6 +42,8 @@ export async function readAuthorization(url: URL, account: { id: string; name: s
 		if (!(error instanceof AppError)) throw error;
 		return reject('invalid_target', error.message);
 	}
+	if (database.kind === 'vault')
+		return reject('invalid_target', '암호 DB는 OAuth 로그인 대신 사용자 키로 연결합니다.');
 	const scopes = (q.get('scope') ?? '').split(' ');
 	return {
 		ok: true as const,

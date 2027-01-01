@@ -1,0 +1,170 @@
+/*
+ * 암호 DB의 HTTP API. 서비스의 서버는 DB 키와 로그인한 사용자의 접속 열쇠를 함께 보내고,
+ * 사용자 키(dbxk_)는 그것 하나로 접속과 본인 데이터 열기가 된다. 요청 내용은 로그에 남기지 않는다.
+ */
+import { AppError } from '../errors.ts';
+import { checkSql } from '../guard/index.ts';
+import { filePath, findDatabase, touchDatabase, type DbRecord } from '../db/databases.ts';
+import { parseStatement, type Statement } from '../db/engine.ts';
+import { authenticate, type Permission } from '../keys/index.ts';
+import { limited, loginKey } from '../vault/limit.ts';
+import type { Auth } from '../vault/vault.ts';
+import { vaultRunner } from '../vault/runner.ts';
+
+export type Address = { account: string; database: string };
+export const USER_HEADER = 'x-dibibox-user';
+
+const denied = () => new AppError(401, 'UNAUTHORIZED', '키가 없거나 이 데이터베이스에서 쓸 수 없는 키입니다.');
+const bad = (message: string) => new AppError(400, 'INVALID_REQUEST', message);
+
+const bearer = (request: Request) => /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+export const isUserKey = (request: Request) => bearer(request)?.startsWith('dbxk_') ?? false;
+
+/** DB 키를 확인하고 암호 DB인지 본다. write면 읽기 전용 DB 키를 거절한다. */
+function open(request: Request, params: Address, write = false) {
+	const result = authenticate(request.headers.get('authorization'), params.account, params.database);
+	if (result.record.kind !== 'vault') throw new AppError(400, 'NOT_VAULT_DATABASE', '암호 DB에서만 쓰는 주소입니다.');
+	if (write && result.permission !== 'rw') throw new AppError(403, 'READ_ONLY_KEY', '읽기 키로는 쓸 수 없습니다.');
+	return result;
+}
+
+function userToken(request: Request) {
+	const token = request.headers.get(USER_HEADER);
+	if (!token) throw new AppError(401, 'LOGIN_REQUIRED', `로그인한 사용자의 접속 열쇠를 ${USER_HEADER} 헤더로 보내세요.`);
+	return token;
+}
+
+/** 본문에서 문자열 항목을 꺼낸다. */
+function fields<K extends string>(body: unknown, ...names: K[]) {
+	const input = (body ?? {}) as Record<string, unknown>;
+	for (const name of names)
+		if (typeof input[name] !== 'string' || (input[name] as string).length > 1000) throw bad(`${name}(문자열)이 필요합니다.`);
+	return input as Record<K, string> & Record<string, unknown>;
+}
+
+const tokenKey = (record: DbRecord, token: string) => `${record.id}:confirm:${token.split('.')[0]}`;
+
+// ── 가입과 로그인 ──
+
+export async function signup(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const { login, password } = fields(body, 'login', 'password');
+	const result = await vaultRunner.call(filePath(record), 'signup', login, password);
+	touchDatabase(record);
+	return result;
+}
+
+export async function login(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params);
+	const { login, password } = fields(body, 'login', 'password');
+	return limited(loginKey(record, 'login', login), () => vaultRunner.call(filePath(record), 'login', login, password));
+}
+
+export async function logout(request: Request, params: Address) {
+	const { record } = open(request, params);
+	await vaultRunner.call(filePath(record), 'logout', userToken(request));
+	return { ok: true };
+}
+
+export async function recover(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const { login, recoveryKey, newPassword } = fields(body, 'login', 'recoveryKey', 'newPassword');
+	return limited(loginKey(record, 'recover', login), () =>
+		vaultRunner.call(filePath(record), 'recover', login, recoveryKey, newPassword)
+	);
+}
+
+export async function createUserKey(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const token = userToken(request);
+	const { password, label = '', write = true, days } = fields(body, 'password');
+	if (typeof label !== 'string' || typeof write !== 'boolean' || (days !== undefined && typeof days !== 'number'))
+		throw bad('label은 문자열, write는 참/거짓, days는 숫자입니다.');
+	return limited(tokenKey(record, token), () =>
+		vaultRunner.call(filePath(record), 'createApiKey', token, password, { label, write, days })
+	);
+}
+
+export async function listUserKeys(request: Request, params: Address) {
+	const { record } = open(request, params);
+	return { keys: await vaultRunner.call(filePath(record), 'listKeys', userToken(request)) };
+}
+
+export async function revokeUserKey(request: Request, params: Address, id: string) {
+	const { record } = open(request, params, true);
+	if (!(await vaultRunner.call(filePath(record), 'revokeKey', userToken(request), id)))
+		throw new AppError(404, 'KEY_NOT_FOUND', '키를 찾을 수 없습니다.');
+	return { ok: true };
+}
+
+export async function reissueRecovery(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const token = userToken(request);
+	const { password } = fields(body, 'password');
+	return limited(tokenKey(record, token), () => vaultRunner.call(filePath(record), 'reissueRecovery', token, password));
+}
+
+export async function withdraw(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const token = userToken(request);
+	const { password } = fields(body, 'password');
+	await limited(tokenKey(record, token), () => vaultRunner.call(filePath(record), 'withdraw', token, password));
+	return { ok: true };
+}
+
+/** MCP 연결에 쓰는 사용자 키를 확인한다. */
+export async function userKeyConnection(request: Request, params: Address) {
+	const record = findDatabase(params.account, params.database);
+	if (record?.kind !== 'vault') throw denied();
+	const apiKey = bearer(request)!;
+	const { write } = await vaultRunner.call(filePath(record), 'keyInfo', apiKey);
+	return { record, apiKey, write };
+}
+
+// ── SQL ──
+
+/** 사용자 키 하나, 또는 DB 키와 접속 열쇠. */
+function credentials(request: Request, params: Address, write: boolean): { record: DbRecord; auth: Auth } {
+	const key = bearer(request);
+	if (key?.startsWith('dbxk_')) {
+		const record = findDatabase(params.account, params.database);
+		if (record?.kind !== 'vault') throw denied();
+		return { record, auth: { apiKey: key } };
+	}
+	const { record, permission }: { record: DbRecord; permission: Permission } = open(request, params, write);
+	const token = userToken(request);
+	return { record, auth: token.startsWith('dbxk_') ? { apiKey: token } : { token } };
+}
+
+const jsonValue = (value: unknown) =>
+	value instanceof Uint8Array ? { $base64: Buffer.from(value).toString('base64') } : value;
+
+export async function run(record: DbRecord, auth: Auth, { sql, params }: Statement) {
+	const values = Object.fromEntries(
+		Object.entries(params).map(([name, value]) => [name, typeof value === 'boolean' ? Number(value) : value])
+	);
+	const result = await vaultRunner.call(filePath(record), 'run', auth, sql, values);
+	touchDatabase(record);
+	return { ...result, rows: result.rows.map((row) => row.map(jsonValue)) };
+}
+
+export async function query(request: Request, params: Address, body: unknown) {
+	const { record, auth } = credentials(request, params, false);
+	const statement = parseStatement(body);
+	checkSql(statement.sql, 'read');
+	const started = performance.now();
+	const { columns, rows } = await run(record, auth, statement);
+	return { columns, rows, ms: Math.round((performance.now() - started) * 100) / 100 };
+}
+
+export async function exec(request: Request, params: Address, body: unknown) {
+	const { record, auth } = credentials(request, params, true);
+	return run(record, auth, parseStatement(body));
+}
+
+export async function schema(request: Request, params: Address) {
+	const { record } = isUserKey(request) ? credentials(request, params, false) : open(request, params);
+	// 사용자 키는 맞는지 확인한 뒤에 구조를 알려 준다.
+	if (isUserKey(request)) await vaultRunner.call(filePath(record), 'keyInfo', bearer(request)!);
+	return { tables: await vaultRunner.call(filePath(record), 'describe') };
+}

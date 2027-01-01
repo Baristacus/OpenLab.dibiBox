@@ -23,6 +23,7 @@
 		account,
 		keys,
 		grants,
+		vault = false,
 		form
 	}: {
 		database: string;
@@ -30,6 +31,8 @@
 		keys: KeyRecord[];
 		/** OAuth 로그인으로 연결한 앱. */
 		grants: Grant[];
+		/** 암호 DB면 MCP 연결과 OAuth 연결은 보이지 않는다. */
+		vault?: boolean;
 		/** 키 액션의 결과. 새 키 원문이나 오류 안내가 담긴다. */
 		form: { key?: string; message?: string } | null;
 	} = $props();
@@ -40,6 +43,9 @@
 	}
 	let method = $state('oauth');
 	const command = $derived.by(() => {
+		// 암호 DB는 사용자 키로만 연결한다.
+		if (vault)
+			return `claude mcp add --transport http ${database} ${page.url.origin}/api/${account}/${database}/mcp --header "Authorization: Bearer $DIBIBOX_KEY"`;
 		const base = `claude mcp add --transport http ${database} ${page.url.origin}/api/${account}/${database}/mcp`;
 		return method === 'oauth' ? base : `${base} --header "Authorization: Bearer $DIBIBOX_KEY"`;
 	});
@@ -65,6 +71,28 @@
 	};
 </script>
 
+{#if vault}
+<section class={[panel, 'flex shrink-0 flex-col gap-3']}>
+	<h2 class="text-base font-bold">MCP 연결</h2>
+	<div class="flex items-center gap-2 rounded-lg bg-muted py-2 pr-2 pl-3">
+		<code class="min-w-0 flex-1 text-xs break-all">{command}</code>
+		<Button
+			size="icon-sm"
+			variant="ghost"
+			aria-label="연결 명령 복사"
+			onclick={async () => {
+				if (await copyText(command, '연결 명령')) copiedCommand = command;
+			}}
+		>
+			{#if copiedCommand === command}<Check />{:else}<Copy />{/if}
+		</Button>
+	</div>
+	<p class="text-xs text-muted-foreground">
+		위에서 발급한 <strong>사용자 키</strong>를 <code>DIBIBOX_KEY</code> 환경 변수에 넣고 실행합니다. 아래의 API 키로는 MCP에 연결할 수 없습니다.
+		조회한 내용은 연결한 AI 서비스로 전달됩니다.
+	</p>
+</section>
+{:else}
 <section class={[panel, 'flex shrink-0 flex-col gap-3']}>
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<h2 class="text-base font-bold">MCP 연결</h2>
@@ -105,6 +133,8 @@
 		</Button>
 	</div>
 </section>
+
+{/if}
 
 <section class="flex shrink-0 flex-col gap-3">
 	<div class="flex items-center justify-between gap-2">
@@ -216,6 +246,7 @@
 	{/if}
 </section>
 
+{#if !vault}
 <section class="flex shrink-0 flex-col gap-3">
 	<div class="flex items-baseline gap-2">
 		<h2 class="text-base font-bold">연결한 앱</h2>
@@ -257,3 +288,4 @@
 		<p class={blank}>OAuth로 연결한 앱이 없습니다.</p>
 	{/if}
 </section>
+{/if}

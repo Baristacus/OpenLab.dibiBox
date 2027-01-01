@@ -1,0 +1,84 @@
+/*
+ * 관리 화면에서 하는 암호 DB 작업. 관리자는 구조를 바꾸고, 사용자 키는 그 사용자의 아이디와 비밀번호로 발급한다.
+ * 데이터는 여기서도 볼 수 없다.
+ */
+import { AppError } from '../errors.ts';
+import { filePath, type DbRecord } from '../db/databases.ts';
+import { asAppError, limited, loginKey } from './limit.ts';
+import { vaultRunner } from './runner.ts';
+
+const TYPES = ['TEXT', 'INTEGER', 'REAL', 'BLOB'];
+
+export const vaultTables = (record: DbRecord) =>
+	asAppError(async () => {
+		const tables = await vaultRunner.call(filePath(record), 'describe');
+		return tables.map((table) => ({ name: table.name, columns: table.columns }));
+	});
+
+interface ColumnInput {
+	name: string;
+	type: string;
+	notNull: boolean;
+}
+
+function definition({ type, notNull }: ColumnInput) {
+	if (!TYPES.includes(type)) throw new AppError(400, 'INVALID_SCHEMA', '지원하지 않는 열 타입입니다.');
+	return notNull ? `${type} NOT NULL` : type;
+}
+
+/** 화면에서 온 값으로 구조를 바꾼다. 열 정의는 여기서 만들어 임의의 SQL이 섞이지 않게 한다. */
+export function changeTables(record: DbRecord, raw: string) {
+	const bad = new AppError(400, 'INVALID_REQUEST', '요청을 읽을 수 없습니다.');
+	let input: { op?: string; table?: string; column?: ColumnInput; columns?: ColumnInput[] };
+	try {
+		input = JSON.parse(raw);
+	} catch {
+		throw bad;
+	}
+	const { op, table, column, columns } = input;
+	if (typeof table !== 'string') throw bad;
+	return asAppError(async () => {
+		const path = filePath(record);
+		if (op === 'dropTable') return vaultRunner.call(path, 'migrate', [{ op, table }]);
+		if (op === 'addColumn' && column)
+			return vaultRunner.call(path, 'migrate', [{ op, table, column: String(column.name), definition: definition(column) }]);
+		if (op === 'addTable' && Array.isArray(columns) && columns.length) {
+			const names = columns.map((c) => String(c.name));
+			if (new Set(names.map((n) => n.toLowerCase())).size !== names.length)
+				throw new AppError(400, 'INVALID_SCHEMA', '열 이름이 겹칩니다.');
+			const spec = Object.fromEntries(columns.map((c) => [String(c.name), definition(c)]));
+			return vaultRunner.call(path, 'migrate', [{ op, table: { name: table, columns: spec } }]);
+		}
+		throw bad;
+	});
+}
+
+/** 아이디와 비밀번호를 확인한 동안만 로그인해 일하고 바로 로그아웃한다. */
+function asUser<T>(record: DbRecord, login: string, password: string, work: (path: string, token: string) => Promise<T>) {
+	const path = filePath(record);
+	return limited(loginKey(record, 'login', login), () =>
+		asAppError(async () => {
+			const { token } = await vaultRunner.call(path, 'login', login, password);
+			try {
+				return await work(path, token);
+			} finally {
+				await vaultRunner.call(path, 'logout', token).catch(() => {});
+			}
+		})
+	);
+}
+
+export const issueUserKey = (record: DbRecord, login: string, password: string, label: string, write: boolean) =>
+	asUser(record, login, password, async (path, token) => {
+		const { key } = await vaultRunner.call(path, 'createApiKey', token, password, { label: label.trim(), write });
+		return key;
+	});
+
+export const userKeys = (record: DbRecord, login: string, password: string) =>
+	asUser(record, login, password, (path, token) => vaultRunner.call(path, 'listKeys', token));
+
+export const revokeUserKey = (record: DbRecord, login: string, password: string, id: string) =>
+	asUser(record, login, password, async (path, token) => {
+		await vaultRunner.call(path, 'revokeKey', token, id);
+		return vaultRunner.call(path, 'listKeys', token);
+	});

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronRight, Database, KeyRound, Plus, Table2 } from '@lucide/svelte';
+	import { ChevronRight, Database, KeyRound, Lock, Plus, Table2 } from '@lucide/svelte';
 	import NewDatabaseDialog from '#lib/components/new-database-dialog.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
@@ -38,7 +38,11 @@
 						</div>
 						<div class="flex gap-4 text-muted-foreground">
 							<span class="flex items-center gap-1.5">
-								<Table2 class="size-4" />테이블 {database.tables ?? '—'}{database.tables === null ? '' : '개'}
+								{#if database.kind === 'vault'}
+									<Lock class="size-4" />암호 DB
+								{:else}
+									<Table2 class="size-4" />테이블 {database.tables ?? '—'}{database.tables === null ? '' : '개'}
+								{/if}
 							</span>
 							<span class="flex items-center gap-1.5"><KeyRound class="size-4" />키 {database.keys}개</span>
 						</div>

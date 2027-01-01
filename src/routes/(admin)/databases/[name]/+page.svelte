@@ -21,6 +21,8 @@
 	import KeysPanel from './keys-panel.svelte';
 	import StructurePanel from './structure-panel.svelte';
 	import TableDialog from './table-dialog.svelte';
+	import UserKeys from './user-keys.svelte';
+	import VaultTables from './vault-tables.svelte';
 
 	let { data, form } = $props();
 	// 다른 데이터베이스로 옮기면 화면은 재사용되므로, 데이터베이스 이름이 바뀔 때 입력 상태를 처음으로 되돌린다.
@@ -72,7 +74,7 @@
 
 	const stats = $derived([
 		['크기', formatSize(data.database.size_bytes), undefined],
-		['테이블', `${data.tables.filter((t) => t.type === 'table').length}개`, undefined],
+		['테이블', `${data.vault ? data.vault.length : data.tables.filter((t) => t.type === 'table').length}개`, undefined],
 		['마지막 사용', formatAgo(data.database.last_used_at), formatTime(data.database.last_used_at)],
 		['만든 날', formatAgo(data.database.created_at), formatTime(data.database.created_at)]
 	] as const);
@@ -83,9 +85,11 @@
 
 <PageHeader title="데이터베이스" crumb={data.database.name}>
 	{#snippet actions()}
-		<Button size="sm" variant="outline" href="/databases/{data.database.name}/docs" target="_blank" data-sveltekit-reload>
-			<BookOpenText />API 문서<ExternalLink aria-hidden="true" /><span class="sr-only">(새 탭에서 열림)</span>
-		</Button>
+		{#if !data.vault}
+			<Button size="sm" variant="outline" href="/databases/{data.database.name}/docs" target="_blank" data-sveltekit-reload>
+				<BookOpenText />API 문서<ExternalLink aria-hidden="true" /><span class="sr-only">(새 탭에서 열림)</span>
+			</Button>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -98,7 +102,7 @@
 				</span>
 				<span class="flex min-w-0 flex-col">
 					<span class="truncate text-lg font-bold">{data.database.name}</span>
-					<span class="truncate text-xs text-muted-foreground">{data.account?.name}</span>
+					<span class="truncate text-xs text-muted-foreground">{data.account?.name}{data.vault ? ' · 암호 DB' : ''}</span>
 				</span>
 			</div>
 			<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
@@ -133,7 +137,9 @@
 		<div class="flex items-center justify-between gap-2">
 			<Tabs.List>
 				<Tabs.Trigger value="data" class="px-2 sm:px-3"><Table2 class="hidden sm:block" />테이블</Tabs.Trigger>
-				<Tabs.Trigger value="sql" class="px-2 sm:px-3"><SquareTerminal class="hidden sm:block" />SQL 실행</Tabs.Trigger>
+				{#if !data.vault}
+					<Tabs.Trigger value="sql" class="px-2 sm:px-3"><SquareTerminal class="hidden sm:block" />SQL 실행</Tabs.Trigger>
+				{/if}
 				<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />API 키</Tabs.Trigger>
 				<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />백업과 삭제</Tabs.Trigger>
 			</Tabs.List>
@@ -141,7 +147,9 @@
 		</div>
 
 		<Tabs.Content value="data">
-			{#if data.selected && data.view}
+			{#if data.vault}
+				<VaultTables tables={data.vault} />
+			{:else if data.selected && data.view}
 				<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
 					<nav aria-label="테이블" class="flex gap-1 overflow-x-auto rounded-2xl border bg-card p-2 shadow-xs lg:flex-col">
 						{#each data.tables as table (table.name)}
@@ -215,6 +223,7 @@
 			{/if}
 		</Tabs.Content>
 
+		{#if !data.vault}
 		<Tabs.Content value="sql" class="flex flex-col gap-4">
 			<form
 				method="POST"
@@ -247,9 +256,11 @@
 				</section>
 			{/if}
 		</Tabs.Content>
+		{/if}
 
 		<Tabs.Content value="keys" class="flex flex-col gap-6">
-			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} {form} />
+			{#if data.vault}<UserKeys />{/if}
+			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault={!!data.vault} {form} />
 		</Tabs.Content>
 
 		<Tabs.Content value="manage" class="grid grid-cols-1 gap-4 md:grid-cols-2">

@@ -20,6 +20,7 @@ import {
 import { dirname, join } from 'node:path';
 import { AppError } from './errors.ts';
 import { removeBenchDatabases } from './db/databases.ts';
+import { vaultRunner } from './vault/runner.ts';
 import { runner } from './db/runner.ts';
 import { closeSystemDb, dataDir, MIGRATIONS, systemDb } from './db/system.ts';
 
@@ -146,6 +147,16 @@ function copyDatabase(from: string, to: string) {
 	chmodSync(to, 0o600);
 }
 
+/** 암호 DB의 로그인은 백업에 남기거나 되살리지 않는다. */
+function clearVaultSessions(path: string) {
+	const db = new Database(path, { readwrite: true });
+	try {
+		db.run('DELETE FROM _sessions');
+	} finally {
+		db.close();
+	}
+}
+
 /**
  * 지금 내용을 stage에 모은다. 중간에 await가 없어, 그동안 다른 요청이 파일을 올리거나 지울 수 없으므로
  * 파일 목록과 파일이 어긋나지 않는다. 파일은 복사하지 않고 링크만 걸어 빠르게 끝낸다.
@@ -161,8 +172,10 @@ function collect(stage: string) {
 	const db = new Database(system, { readwrite: true });
 	try {
 		for (const table of EPHEMERAL) db.run(`DELETE FROM ${table}`);
-		for (const { file_path } of db.query('SELECT file_path FROM databases').all() as { file_path: string }[])
+		for (const { file_path, kind } of db.query('SELECT file_path, kind FROM databases').all() as { file_path: string; kind: string }[]) {
 			copyDatabase(join(dataDir(), file_path), join(stage, file_path));
+			if (kind === 'vault') clearVaultSessions(join(stage, file_path));
+		}
 		for (const { bucket_id, file } of db.query('SELECT bucket_id, file FROM local_objects').all() as { bucket_id: string; file: string }[]) {
 			const relative = join('_files', bucket_id, file);
 			mkdirSync(dirname(join(stage, relative)), { recursive: true, mode: 0o700 });
@@ -306,10 +319,10 @@ export function restoreBackup(name: string) {
 			state.restoring = true;
 			let before: string;
 			try {
-				await runner.idle();
+				await Promise.all([runner.idle(), vaultRunner.idle()]);
 				before = await write('before-restore');
 				// 압축하는 동안에도, 앞서 받은 요청이 SQL을 실행할 수 있다.
-				await runner.idle();
+				await Promise.all([runner.idle(), vaultRunner.idle()]);
 				const current = (systemDb().query('SELECT name FROM accounts').all() as { name: string }[]).map((a) => a.name);
 				const folders = [...new Set([...current, ...restored])].filter((account) => account !== 'backups');
 				closeSystemDb();
@@ -317,6 +330,8 @@ export function restoreBackup(name: string) {
 				// 바꾼 데이터를 바로 열어, 이전 버전의 백업이면 지금 구조로 옮긴다.
 				// 손댄 백업에 심은 세션이나 토큰으로 들어오지 못하게 비운다.
 				for (const table of EPHEMERAL) systemDb().run(`DELETE FROM ${table}`);
+				const vaults = systemDb().query("SELECT file_path FROM databases WHERE kind = 'vault'").all() as { file_path: string }[];
+				for (const { file_path } of vaults) clearVaultSessions(join(dataDir(), file_path));
 			} finally {
 				state.restoring = false;
 			}

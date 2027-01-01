@@ -5,6 +5,9 @@ import { AppError } from '../errors.ts';
 import { assertName } from './names.ts';
 import { dataDir, newId, systemDb } from './system.ts';
 import { runner } from './runner.ts';
+import { vaultRunner } from '../vault/runner.ts';
+import { asAppError } from '../vault/limit.ts';
+import type { TableSpec } from '../vault/schema.ts';
 
 export interface DbRecord {
 	id: string;
@@ -14,6 +17,7 @@ export interface DbRecord {
 	size_bytes: number;
 	created_at: number;
 	last_used_at: number | null;
+	kind: 'normal' | 'vault';
 }
 
 /** file_path는 데이터 폴더 기준 상대 경로라서 폴더를 옮겨도 그대로 쓸 수 있다. */
@@ -62,7 +66,8 @@ export function getDatabase(accountId: string, name: string): DbRecord {
 	return row;
 }
 
-export function createDatabase(account: { id: string; name: string }, name: string): DbRecord {
+/** 새 데이터베이스가 쓸 파일 경로를 정한다. 같은 이름이나 남은 파일이 있으면 거절한다. */
+function reserve(account: { id: string; name: string }, name: string) {
 	assertName(name, '데이터베이스 이름');
 	const exists = systemDb()
 		.query('SELECT 1 FROM databases WHERE account_id = $id AND name = $name')
@@ -74,17 +79,54 @@ export function createDatabase(account: { id: string; name: string }, name: stri
 	mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 	if (existsSync(path))
 		throw new AppError(409, 'FILE_EXISTS', `데이터 폴더에 ${relative} 파일이 이미 있어 만들지 않았습니다.`);
+	return { relative, path };
+}
+
+function register(accountId: string, name: string, relative: string, kind: DbRecord['kind']) {
+	systemDb()
+		.query(
+			'INSERT INTO databases (id, account_id, name, file_path, size_bytes, created_at, kind) VALUES ($id, $accountId, $name, $path, $size, $now, $kind)'
+		)
+		.run({ id: newId(), accountId, name, path: relative, size: statSync(join(dataDir(), relative)).size, now: Date.now(), kind });
+	return getDatabase(accountId, name);
+}
+
+/** 계정 이름과 데이터베이스 이름으로 찾는다. 사용자 키는 키 자체를 암호 DB가 확인한다. */
+export function findDatabase(account: string, database: string) {
+	return systemDb()
+		.query('SELECT d.* FROM databases d JOIN accounts a ON a.id = d.account_id WHERE a.name = $account AND d.name = $database')
+		.get({ account, database }) as DbRecord | null;
+}
+
+export function createDatabase(account: { id: string; name: string }, name: string): DbRecord {
+	const { relative, path } = reserve(account, name);
 	const db = new Database(path, { create: true });
 	db.run('PRAGMA journal_mode = WAL');
 	db.close();
-
-	systemDb()
-		.query(
-			'INSERT INTO databases (id, account_id, name, file_path, size_bytes, created_at) VALUES ($id, $accountId, $name, $path, $size, $now)'
-		)
-		.run({ id: newId(), accountId: account.id, name, path: relative, size: statSync(path).size, now: Date.now() });
-	return getDatabase(account.id, name);
+	return register(account.id, name, relative, 'normal');
 }
+
+/** 암호 DB는 첫 사용자와 함께 만든다. 복구 키는 여기서 한 번만 받는다. */
+export async function createVaultDatabase(
+	account: { id: string; name: string },
+	name: string,
+	tables: TableSpec[],
+	login: string,
+	password: string
+) {
+	const { relative, path } = reserve(account, name);
+	const { recoveryKey } = await asAppError(() => vaultRunner.create(path, tables, login, password));
+	try {
+		return { record: register(account.id, name, relative, 'vault'), recoveryKey };
+	} catch (error) {
+		// 같은 이름이 그사이에 등록됐으면 방금 만든 파일을 남기지 않는다.
+		rmSync(path, { force: true });
+		removeSidecars(path);
+		throw error;
+	}
+}
+
+const poolFor = (record: DbRecord) => (record.kind === 'vault' ? vaultRunner : runner);
 
 function removeSidecars(path: string) {
 	for (const suffix of ['-wal', '-shm', '-journal']) rmSync(path + suffix, { force: true });
@@ -92,7 +134,7 @@ function removeSidecars(path: string) {
 
 export async function deleteDatabase(accountId: string, name: string) {
 	const record = getDatabase(accountId, name);
-	await runner.exclusive(filePath(record), () => {
+	await poolFor(record).exclusive(filePath(record), () => {
 		const path = filePath(record);
 		systemDb().query('DELETE FROM databases WHERE id = $id').run({ id: record.id });
 		rmSync(path, { force: true });
@@ -130,7 +172,7 @@ export async function restoreDatabase(record: DbRecord, bytes: Uint8Array) {
 	if (header !== 'SQLite format 3\0') throw invalid;
 
 	const path = filePath(record);
-	await runner.exclusive(path, () => {
+	await poolFor(record).exclusive(path, () => {
 		const temp = `${path}.restoring`;
 		try {
 			writeFileSync(temp, bytes, { mode: 0o600 });
@@ -139,6 +181,11 @@ export async function restoreDatabase(record: DbRecord, bytes: Uint8Array) {
 				try {
 					const row = check.query('PRAGMA integrity_check').get() as { integrity_check: string };
 					if (row.integrity_check !== 'ok') throw invalid;
+					if (record.kind === 'vault') {
+						// 암호 DB에는 암호 DB 백업만 넣는다. 백업 안의 로그인은 되살리지 않는다.
+						check.run('SELECT 1 FROM _users LIMIT 1');
+						check.run('DELETE FROM _sessions');
+					}
 					check.run('PRAGMA journal_mode = WAL');
 				} finally {
 					check.close();

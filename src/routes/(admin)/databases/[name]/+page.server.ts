@@ -8,6 +8,8 @@ import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
+import { changeTables, issueUserKey, revokeUserKey, userKeys, vaultTables } from '#lib/server/vault/admin.ts';
+
 import { changeSql, type Change } from '#lib/table-sql.js';
 
 const PAGE_SIZE = 50;
@@ -23,7 +25,9 @@ function find(accountId: string, name: string) {
 
 export const load = async ({ locals, params, url }) => {
 	const record = find(locals.account!.id, params.name);
-	const { tables } = await schema(record);
+	const vault = record.kind === 'vault' ? await vaultTables(record) : null;
+	// 암호 DB의 데이터는 관리 화면에서도 볼 수 없다. 아래의 데이터 항목은 비워 둔다.
+	const { tables } = vault ? { tables: [] } : await schema(record);
 	const selected = tables.find((t) => t.name === url.searchParams.get('table')) ?? tables[0];
 	const page = Math.max(1, Math.floor(Number(url.searchParams.get('page'))) || 1);
 	let view: { columns: string[]; rows: unknown[][]; more: boolean; message?: string } | null = null;
@@ -42,6 +46,7 @@ export const load = async ({ locals, params, url }) => {
 	}
 	return {
 		database: record,
+		vault,
 		tables: tables.map((t) => ({ name: t.name, type: t.type, sql: t.sql, columns: t.columns })),
 		selected: selected?.name ?? null,
 		page,
@@ -80,6 +85,27 @@ export const actions = {
 		return attempt(() => {
 			revokeGrant(record.id, id);
 			return { disconnected: true };
+		});
+	},
+	vaultTable: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const change = String((await request.formData()).get('change') ?? '');
+		const result = await attempt(async () => {
+			await changeTables(record, change);
+			return {};
+		});
+		if ('data' in result) return fail(result.status, { tableMessage: result.data.message });
+		return { changed: true };
+	},
+	userKey: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const form = await request.formData();
+		const text = (name: string) => String(form.get(name) ?? '');
+		return attempt(async () => {
+			if (form.get('intent') === 'list') return { userKeys: await userKeys(record, text('login'), text('password')) };
+			if (form.get('intent') === 'revoke')
+				return { userKeys: await revokeUserKey(record, text('login'), text('password'), text('id')) };
+			return { userKey: await issueUserKey(record, text('login'), text('password'), text('label'), text('permission') === 'rw') };
 		});
 	},
 	// 관리 화면의 SQL 실행기: 읽기 문장은 읽기 전용으로, 나머지는 /exec와 같은 규칙으로 실행한다.

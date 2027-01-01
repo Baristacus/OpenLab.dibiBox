@@ -1,28 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
+import { reply, statementInput } from './shared.ts';
+import { createVaultServer } from './vault.ts';
 import { AppError } from '../errors.ts';
 import { exec, migrate, parseStatement, query, schema } from '../db/engine.ts';
 import type { DbRecord } from '../db/databases.ts';
 import type { Permission } from '../keys/index.ts';
 import { guide, instructions } from './guide.ts';
-
-/** writeHint: 읽기 도구에 쓰기 문장이 왔을 때의 안내. 공통 문구의 HTTP 주소는 MCP에서 쓸 수 없다. */
-async function reply(run: () => unknown, writeHint?: string) {
-	try {
-		return { content: [{ type: 'text' as const, text: JSON.stringify(await run()) }] };
-	} catch (error) {
-		const code = error instanceof AppError ? error.code : 'INTERNAL_ERROR';
-		let message = error instanceof AppError ? error.message : '서버에서 오류가 났습니다.';
-		if (code === 'WRITE_NOT_ALLOWED' && writeHint) message = `여기서는 읽기 문장만 실행합니다. ${writeHint}`;
-		return { content: [{ type: 'text' as const, text: JSON.stringify({ error: { code, message } }) }], isError: true };
-	}
-}
-
-const statementInput = {
-	sql: z.string().describe('SQL 문장 하나. 값은 $name 형태의 파라미터로 넣는다.'),
-	params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional()
-};
 
 function createServer(record: DbRecord, permission: Permission) {
 	const server = new McpServer(
@@ -104,14 +89,20 @@ function createServer(record: DbRecord, permission: Permission) {
 }
 
 /** 상태를 두지 않는다: 요청마다 키를 확인하고 서버를 새로 만든다. */
-export async function handleMcp(request: Request, { record, permission }: { record: DbRecord; permission: Permission }) {
+export const handleMcp = (request: Request, { record, permission }: { record: DbRecord; permission: Permission }) =>
+	serve(request, () => createServer(record, permission));
+
+export const handleVaultMcp = (request: Request, { record, apiKey, write }: { record: DbRecord; apiKey: string; write: boolean }) =>
+	serve(request, () => createVaultServer(record, apiKey, write));
+
+async function serve(request: Request, create: () => McpServer) {
 	if (request.method !== 'POST') {
 		return Response.json(
 			{ error: { code: 'METHOD_NOT_ALLOWED', message: 'MCP는 POST로만 요청합니다.' } },
 			{ status: 405, headers: { allow: 'POST' } }
 		);
 	}
-	const server = createServer(record, permission);
+	const server = create();
 	const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
 	await server.connect(transport);
 	try {

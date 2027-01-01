@@ -29,6 +29,9 @@ type Work = Job extends infer J ? (J extends Job ? Omit<J, 'path'> : never) : ne
 
 /** 실행기에 맡기고, 실패는 요청한 쪽이 고칠 수 있는 오류로 바꾼다. */
 async function run<T>(record: DbRecord, work: Work): Promise<T> {
+	// 암호 DB의 파일은 vault 모듈만 연다. 여기로 열면 내부 테이블이 드러나거나 깨진다.
+	if (record.kind === 'vault')
+		throw new AppError(400, 'VAULT_DATABASE', '암호 DB에서는 지원하지 않는 작업입니다.');
 	try {
 		return await runner.run<T>({ ...work, path: filePath(record) } as Job);
 	} catch (error) {

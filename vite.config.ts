@@ -1,14 +1,29 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-bun';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
 import pkg from './package.json' with { type: 'json' };
+
+/** 암호 DB의 자식 프로세스 코드를 하나로 묶어 빌드에 싣는다. */
+const vaultChild: Plugin = {
+	name: 'dibibox-vault-child',
+	apply: 'build',
+	async load(id) {
+		if (id !== fileURLToPath(new URL('./src/lib/server/vault/source.ts', import.meta.url))) return;
+		const child = fileURLToPath(new URL('./src/lib/server/vault/child.ts', import.meta.url));
+		const result = await Bun.build({ entrypoints: [child], target: 'bun' });
+		const code = await result.outputs[0].text();
+		return `export const childSource = () => Promise.resolve(${JSON.stringify(code)});`;
+	}
+};
 
 export default defineConfig(({ command }) => ({
 	// 어댑터는 dependencies를 밖에 둔다. 빌드할 때는 그것까지 합쳐 받는 쪽이 설치 없이 바로 실행하게 한다.
 	ssr: command === 'build' ? { noExternal: Object.keys(pkg.dependencies) } : {},
 	server: { host: '127.0.0.1', port: 30100, strictPort: true },
 	plugins: [
+		vaultChild,
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {

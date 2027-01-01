@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import NameInput from '#lib/components/name-input.svelte';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { copyText } from '#lib/clipboard.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -10,11 +13,45 @@
 	const uid = $props.id();
 	let message = $state('');
 	let nameValid = $state(false);
+	let kind = $state('normal');
+	/** 암호 DB를 만든 뒤 한 번만 보여 주는 복구 키 */
+	let made = $state<{ name: string; recoveryKey: string } | null>(null);
+	let copied = $state(false);
+
+	function reset() {
+		message = '';
+		kind = 'normal';
+		made = null;
+		copied = false;
+	}
+
+	async function finish() {
+		const name = made!.name;
+		open = false;
+		reset();
+		await goto(`/databases/${name}`);
+	}
 </script>
 
 <!-- 사이드바와 데이터베이스 목록에서 함께 쓴다. 어느 화면에서 열어도 /databases 의 액션으로 보낸다. -->
-<Dialog.Root bind:open onOpenChange={() => (message = '')}>
-	<Dialog.Content>
+<Dialog.Root bind:open onOpenChange={() => reset()}>
+	<!-- 복구 키를 보여 주는 동안에는 바깥을 눌러도 닫지 않는다. -->
+	<Dialog.Content onInteractOutside={(event) => made && event.preventDefault()}>
+		{#if made}
+		<Dialog.Header>
+			<Dialog.Title>복구 키를 보관하세요</Dialog.Title>
+			<Dialog.Description>
+				지금 한 번만 보여 줍니다. 비밀번호를 잊으면 이 키로 새로 정합니다. 비밀번호, 복구 키, 사용자 키를 모두 잃으면 데이터를 되살릴 수 없습니다.
+			</Dialog.Description>
+		</Dialog.Header>
+		<code class="rounded-lg bg-muted p-3 text-sm break-all">{made.recoveryKey}</code>
+		<Dialog.Footer>
+			<Button variant="outline" onclick={async () => (copied = await copyText(made!.recoveryKey, '복구 키'))}>
+				{copied ? '복사됨' : '복사'}
+			</Button>
+			<Button onclick={finish}>보관했습니다</Button>
+		</Dialog.Footer>
+		{:else}
 		<Dialog.Header>
 			<Dialog.Title>새 데이터베이스</Dialog.Title>
 			<Dialog.Description>영문 소문자, 숫자, 하이픈(-)을 씁니다.</Dialog.Description>
@@ -29,6 +66,11 @@
 					return;
 				}
 				message = '';
+				if (result.type === 'success' && result.data?.recoveryKey) {
+					made = result.data as { name: string; recoveryKey: string };
+					await invalidateAll();
+					return;
+				}
 				open = false;
 				await update();
 			})}
@@ -38,10 +80,35 @@
 				<Label for="{uid}-name">이름</Label>
 				<NameInput kind="database" bind:valid={nameValid} id="{uid}-name" name="name" autocomplete="off" placeholder="예: blog" autocapitalize="none" required />
 			</div>
+			<div class="grid gap-2">
+				<Label for="{uid}-kind">종류</Label>
+				<NativeSelect.Root id="{uid}-kind" name="kind" bind:value={kind} autocomplete="off" class="w-full">
+					<NativeSelect.Option value="normal">일반 DB</NativeSelect.Option>
+					<NativeSelect.Option value="vault">암호 DB</NativeSelect.Option>
+				</NativeSelect.Root>
+			</div>
+			{#if kind === 'vault'}
+				<p class="text-xs text-muted-foreground">
+					데이터를 잠가 저장해 관리자도 볼 수 없습니다. 이 DB를 쓸 첫 사용자를 지금 만듭니다. dibiBox 관리자 계정과는 별개입니다.
+				</p>
+				<div class="grid gap-2">
+					<Label for="{uid}-login">아이디</Label>
+					<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="@ 없이" required />
+				</div>
+				<div class="grid gap-2">
+					<Label for="{uid}-password">비밀번호</Label>
+					<Input id="{uid}-password" name="password" type="password" autocomplete="new-password" minlength={8} placeholder="영문과 숫자를 넣어 8자 이상" required />
+				</div>
+				<div class="grid gap-2">
+					<Label for="{uid}-confirm">비밀번호 확인</Label>
+					<Input id="{uid}-confirm" name="confirm" type="password" autocomplete="new-password" required />
+				</div>
+			{/if}
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
 				<Button type="submit" disabled={!nameValid}>만들기</Button>
 			</Dialog.Footer>
 		</form>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

@@ -1,0 +1,229 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { app } from './app.ts';
+import { closeSystemDb, systemDb } from '../db/system.ts';
+import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
+import { issueKey } from '../keys/index.ts';
+import { createBackup, restoreBackup } from '../backup.ts';
+import { readAuthorization } from '../oauth/authorize.ts';
+import { registerClient } from '../oauth/clients.ts';
+
+const dir = mkdtempSync(join(tmpdir(), 'dibibox-vault-api-'));
+process.env.DIBIBOX_DATA_DIR = dir;
+const account = { id: '1', name: 'tester' };
+let record: DbRecord;
+let rw = '';
+let ro = '';
+let token = '';
+let userKey = '';
+let recoveryKey = '';
+
+beforeAll(async () => {
+	systemDb().run("INSERT INTO accounts (id, name, password_hash, created_at) VALUES ('1', 'tester', 'x', 0)");
+	const made = await createVaultDatabase(account, 'book', [{ name: 'entries', columns: { memo: 'TEXT', amount: 'INTEGER' } }], 'owner', 'owner-pass1');
+	record = made.record;
+	rw = issueKey(record.id, 'site', 'rw');
+	ro = issueKey(record.id, 'reader', 'ro');
+	const plain = createDatabase(account, 'plain');
+	issueKey(plain.id, 'x', 'rw');
+});
+afterAll(() => {
+	closeSystemDb();
+	rmSync(dir, { recursive: true, force: true });
+});
+
+interface Options {
+	method?: string;
+	body?: unknown;
+	user?: string;
+	database?: string;
+}
+async function call(path: string, key: string, { method, body, user, database = 'book' }: Options = {}) {
+	const response = await app.handle(
+		new Request(`http://localhost/api/tester/${database}/${path}`, {
+			method: method ?? (body === undefined ? 'GET' : 'POST'),
+			headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(user && { 'x-dibibox-user': user }) },
+			body: body === undefined ? undefined : JSON.stringify(body)
+		})
+	);
+	const text = await response.text();
+	return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+
+const insert = { sql: 'INSERT INTO entries (memo, amount) VALUES ($memo, $amount)', params: { memo: '점심', amount: 9000 } };
+const select = { sql: 'SELECT memo, amount FROM entries' };
+
+describe('암호 DB HTTP API', () => {
+	test('가입, 로그인, 쓰기와 읽기', async () => {
+		const joined = await call('auth/signup', rw, { body: { login: 'mina', password: 'mina-pass1' } });
+		expect(joined.status).toBe(200);
+		recoveryKey = joined.body.recoveryKey;
+		token = (await call('auth/login', rw, { body: { login: 'mina', password: 'mina-pass1' } })).body.token;
+		expect(token).toStartWith('dbxs_');
+		expect((await call('exec', rw, { user: token, body: insert })).body.changes).toBe(1);
+		const found = await call('query', rw, { user: token, body: select });
+		expect(found.body.rows).toEqual([['점심', 9000]]);
+	});
+
+	test('DB 키만으로는 데이터를 열 수 없다', async () => {
+		expect((await call('query', rw, { body: select })).body.error.code).toBe('LOGIN_REQUIRED');
+		expect((await call('query', rw, { user: 'dbxs_no.no', body: select })).status).toBe(401);
+		expect((await call('query', 'dbx_rw_wrong', { user: token, body: select })).status).toBe(401);
+	});
+
+	test('/query는 읽기만, 읽기 DB 키는 쓰지 못한다', async () => {
+		expect((await call('query', rw, { user: token, body: insert })).body.error.code).toBe('WRITE_NOT_ALLOWED');
+		expect((await call('exec', ro, { user: token, body: insert })).body.error.code).toBe('READ_ONLY_KEY');
+		expect((await call('auth/signup', ro, { body: { login: 'x', password: 'xxxx-pass1' } })).status).toBe(403);
+	});
+
+	test('사용자 키 하나로 접속하고, 읽기 전용 키는 쓰지 못한다', async () => {
+		const made = await call('auth/keys', rw, { user: token, body: { password: 'mina-pass1', label: '내 도구', write: false } });
+		userKey = made.body.key;
+		expect(userKey).toStartWith('dbxk_');
+		expect((await call('query', userKey, { body: select })).body.rows).toEqual([['점심', 9000]]);
+		expect((await call('exec', userKey, { body: insert })).body.error.code).toBe('READ_ONLY');
+		expect((await call('schema', userKey)).body.tables[0].name).toBe('entries');
+		expect((await call('auth/signup', userKey, { body: { login: 'y', password: 'yyyy-pass1' } })).status).toBe(401);
+		expect((await call('query', userKey, { database: 'plain', body: select })).status).toBe(401);
+		expect((await call('query', 'dbxk_no.no', { database: 'nothing', body: select })).status).toBe(401);
+		expect((await call('auth/keys', rw, { user: token })).body.keys).toMatchObject([{ label: '내 도구', write: false }]);
+		expect((await call(`auth/keys/${made.body.id}`, rw, { method: 'DELETE', user: token })).body.ok).toBe(true);
+		expect((await call('query', userKey, { body: select })).status).toBe(401);
+	});
+
+	test('일반 DB의 방식으로는 암호 DB를 열 수 없다', async () => {
+		for (const [path, body] of [
+			['batch', { statements: [select] }],
+			['migrate', { sql: 'DROP TABLE _users' }],
+			['openapi.json', undefined]
+		] as const) {
+			const refused = await call(path, rw, { body });
+			expect([path, refused.body.error?.code]).toEqual([path, 'VAULT_DATABASE']);
+		}
+		// 내부 테이블은 사용자 SQL로도 닿지 않는다.
+		expect((await call('query', rw, { user: token, body: { sql: 'SELECT * FROM _users' } })).status).toBe(400);
+		expect((await call('auth/login', 'dbx_rw_wrong', { database: 'plain', body: { login: 'a', password: 'b' } })).status).toBe(401);
+	});
+
+	test('비밀번호를 5번 틀리면 잠깐 막고, 다른 아이디는 그대로다', async () => {
+		const wrong = { body: { login: 'Owner', password: 'wrong-pass1' } };
+		for (let i = 0; i < 5; i++) expect((await call('auth/login', rw, wrong)).status).toBe(401);
+		expect((await call('auth/login', rw, { body: { login: 'owner', password: 'owner-pass1' } })).status).toBe(429);
+		expect((await call('auth/login', rw, { body: { login: 'mina', password: 'mina-pass1' } })).status).toBe(200);
+		for (let i = 0; i < 5; i++)
+			expect((await call('auth/keys', rw, { user: token, body: { password: 'wrong-pass1' } })).status).toBe(401);
+		expect((await call('auth/keys', rw, { user: token, body: { password: 'mina-pass1' } })).status).toBe(429);
+	});
+
+	test('복구, 로그아웃, 탈퇴', async () => {
+		const next = await call('auth/recover', rw, { body: { login: 'mina', recoveryKey, newPassword: 'mina-pass2' } });
+		expect(next.status).toBe(200);
+		expect((await call('query', rw, { user: token, body: select })).status).toBe(401);
+		token = (await call('auth/login', rw, { body: { login: 'mina', password: 'mina-pass2' } })).body.token;
+		const other = (await call('auth/login', rw, { body: { login: 'mina', password: 'mina-pass2' } })).body.token;
+		expect((await call('auth/logout', rw, { method: 'POST', user: other })).body.ok).toBe(true);
+		expect((await call('query', rw, { user: other, body: select })).status).toBe(401);
+		expect((await call('auth/recovery-key', rw, { user: token, body: { password: 'mina-pass2' } })).body.recoveryKey).toBeString();
+	});
+
+	test('DB 하나를 내려받아 복원하면 로그인은 끊기고 데이터는 남는다', async () => {
+		const copy = backupDatabase(record);
+		await restoreDatabase(record, copy);
+		expect((await call('query', rw, { user: token, body: select })).status).toBe(401);
+		token = (await call('auth/login', rw, { body: { login: 'mina', password: 'mina-pass2' } })).body.token;
+		expect((await call('query', rw, { user: token, body: select })).body.rows).toEqual([['점심', 9000]]);
+		const plain = createDatabase(account, 'other');
+		await expect(restoreDatabase(record, backupDatabase(plain))).rejects.toThrow('SQLite 백업 파일');
+	});
+
+	test('전체 백업으로 되돌려도 같다', async () => {
+		const name = await createBackup();
+		await call('exec', rw, { user: token, body: insert });
+		await restoreBackup(name);
+		expect((await call('query', rw, { user: token, body: select })).status).toBe(401);
+		token = (await call('auth/login', rw, { body: { login: 'mina', password: 'mina-pass2' } })).body.token;
+		expect((await call('query', rw, { user: token, body: select })).body.rows).toHaveLength(1);
+		expect((await call('auth/withdraw', rw, { user: token, body: { password: 'mina-pass2' } })).body.ok).toBe(true);
+		expect((await call('query', rw, { user: token, body: select })).status).toBe(401);
+	}, 30_000);
+
+	test('지우면 파일도 없어진다', async () => {
+		const path = filePath(record);
+		await deleteDatabase('1', 'book');
+		for (const suffix of ['', '-wal', '-shm']) expect(await Bun.file(path + suffix).exists()).toBe(false);
+	});
+});
+
+describe('암호 DB MCP', () => {
+	let db: DbRecord;
+	let dbKey = '';
+	let full = '';
+	let reader = '';
+
+	beforeAll(async () => {
+		db = (await createVaultDatabase(account, 'notes', [{ name: 'notes', columns: { body: 'TEXT' } }], 'owner', 'owner-pass1')).record;
+		dbKey = issueKey(db.id, 'site', 'rw');
+		const session = (await call('auth/login', dbKey, { database: 'notes', body: { login: 'owner', password: 'owner-pass1' } })).body.token;
+		const issue = async (write: boolean) =>
+			(await call('auth/keys', dbKey, { database: 'notes', user: session, body: { password: 'owner-pass1', write } })).body.key;
+		full = await issue(true);
+		reader = await issue(false);
+	});
+
+	const rpc = async (key: string, method: string, params: object = {}, database = 'notes') => {
+		const response = await app.handle(
+			new Request(`http://localhost/api/tester/${database}/mcp`, {
+				method: 'POST',
+				headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+				body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+			})
+		);
+		return { status: response.status, body: (await response.json()) as any };
+	};
+	const tool = async (key: string, name: string, args: object = {}) => {
+		const { body } = await rpc(key, 'tools/call', { name, arguments: args });
+		return { isError: Boolean(body.result.isError), text: body.result.content[0].text as string };
+	};
+	const names = async (key: string) => (await rpc(key, 'tools/list')).body.result.tools.map((t: any) => t.name).sort();
+
+	test('사용자 키의 권한에 따라 도구를 주고, 구조 바꾸기 도구는 없다', async () => {
+		expect(await names(full)).toEqual(['describe_table', 'execute', 'list_tables', 'query', 'read_guide']);
+		expect(await names(reader)).toEqual(['describe_table', 'list_tables', 'query', 'read_guide']);
+	});
+
+	test('쓰고 읽으며, query는 읽기만 한다', async () => {
+		const write = { sql: 'INSERT INTO notes (body) VALUES ($b)', params: { b: '메모' } };
+		expect(JSON.parse((await tool(full, 'execute', write)).text).changes).toBe(1);
+		expect(JSON.parse((await tool(reader, 'query', { sql: 'SELECT body FROM notes' })).text).rows).toEqual([['메모']]);
+		expect((await tool(full, 'query', write)).text).toContain('execute');
+		expect((await tool(full, 'execute', { sql: 'DROP TABLE notes' })).isError).toBe(true);
+		expect((await tool(full, 'query', { sql: 'SELECT * FROM _users' })).isError).toBe(true);
+		expect(JSON.parse((await tool(full, 'list_tables')).text)).toEqual([{ name: 'notes' }]);
+		expect((await tool(full, 'describe_table', { table: 'notes' })).text).toContain('body');
+		expect((await tool(full, 'read_guide')).text).toContain('암호 DB');
+	});
+
+	test('OAuth 로그인으로는 연결할 수 없다', async () => {
+		const { id } = registerClient({ client_name: 'test', redirect_uris: ['http://localhost/cb'] });
+		const url = new URL('http://localhost/oauth/authorize');
+		url.search = new URLSearchParams({
+			client_id: id,
+			redirect_uri: 'http://localhost/cb',
+			response_type: 'code',
+			code_challenge: 'a'.repeat(43),
+			code_challenge_method: 'S256',
+			resource: 'http://localhost/api/tester/notes/mcp'
+		}).toString();
+		const result = await readAuthorization(url, account);
+		expect(result).toMatchObject({ ok: false, message: expect.stringContaining('사용자 키') });
+	});
+
+	test('DB 키와 다른 DB의 주소, 틀린 키는 연결되지 않는다', async () => {
+		expect((await rpc(dbKey, 'tools/list')).body.error.code).toBe('USER_KEY_REQUIRED');
+		expect((await rpc('dbxk_no.no', 'tools/list')).status).toBe(401);
+		expect((await rpc(full, 'tools/list', {}, 'plain')).status).toBe(401);
+	});
+});
