@@ -1,14 +1,19 @@
 <script lang="ts">
-	import { KeyRound } from '@lucide/svelte';
+	import { KeyRound, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { copyText } from '#lib/clipboard.js';
+	import SecretField from '#lib/components/secret-field.svelte';
+	import { askConfirm } from '#lib/confirm.svelte.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { withLoading } from '#lib/pending.svelte.js';
-	import { formatAgo } from '#lib/format.js';
+	import { formatAgo, formatTime } from '#lib/format.js';
 
 	const uid = $props.id();
 	interface UserKey {
@@ -16,94 +21,159 @@
 		label: string;
 		write: boolean;
 		createdAt: number;
+		lastUsedAt: number | null;
+		expiresAt: number | null;
+		revealable: boolean;
 	}
-	let login = $state('');
-	let password = $state('');
+	let { database }: { database: string } = $props();
+	// 마스터 인증은 이 화면에 있는 동안만 기억한다.
+	let master: { login: string; password: string } | null = null;
+	let keys = $state<UserKey[] | null>(null);
+	let dialog = $state<'auth' | 'issue' | null>(null);
 	let message = $state('');
 	let key = $state('');
-	let keys = $state<UserKey[] | null>(null);
 	let copied = $state(false);
 
-	// 결과를 이 화면에만 둔다. 페이지 데이터를 다시 읽지 않아 새 키가 사라지지 않는다.
-	const submit = withLoading(() => async ({ result }) => {
+	const open = (next: 'auth' | 'issue') => {
 		message = '';
-		if (result.type !== 'success') {
-			message = result.type === 'failure' ? String(result.data?.message ?? '실패했습니다.') : '실패했습니다.';
-			return;
+		dialog = next;
+	};
+
+	const send: SubmitFunction = withLoading(async ({ formData, cancel }) => {
+		const intent = formData.get('intent');
+		if (intent === 'revoke') {
+			const ok = await askConfirm({ title: '이 MCP용 키를 폐기할까요?', description: '지금 키는 바로 못 쓰게 됩니다.', action: '폐기', destructive: true });
+			if (!ok) return cancel();
 		}
-		const data = result.data as { userKey?: string; userKeys?: UserKey[] };
-		if (data.userKey) {
-			key = data.userKey;
+		if (intent === 'reissue') {
+			const ok = await askConfirm({ title: '이 MCP용 키를 재발급할까요?', description: '지금 키는 바로 못 쓰게 됩니다.', action: '재발급', destructive: true });
+			if (!ok) return cancel();
+		}
+		const used = master ?? { login: String(formData.get('login')), password: String(formData.get('password')) };
+		formData.set('login', used.login);
+		formData.set('password', used.password);
+		return async ({ result }) => {
+			message = '';
+			if (result.type !== 'success') {
+				message = result.type === 'failure' ? String(result.data?.message ?? '실패했습니다.') : '실패했습니다.';
+				return;
+			}
+			const data = result.data as { userKey?: string; userKeys: UserKey[] };
+			master = used;
+			keys = data.userKeys;
+			key = data.userKey ?? '';
 			copied = false;
-			keys = null;
-		}
-		if (data.userKeys) keys = data.userKeys;
+			dialog = null;
+		};
 	});
 </script>
 
-<section class="flex shrink-0 flex-col gap-4 rounded-2xl border bg-card p-5 shadow-xs">
-	<div class="flex flex-col gap-1">
-		<h2 class="text-base font-bold">사용자 키</h2>
-		<p class="text-xs text-muted-foreground">
-			암호 DB의 아이디와 비밀번호를 확인해 발급합니다. 이 키 하나로 그 사용자의 데이터를 읽고 씁니다. 만료는 없으며 폐기할 때까지 씁니다.
-		</p>
+<section class="flex shrink-0 flex-col gap-3">
+	<div class="flex items-center justify-between gap-2">
+		<div class="flex items-baseline gap-2">
+			<h2 class="text-base font-bold">MCP용 키</h2>
+			{#if keys}<span class="text-xs text-muted-foreground">{keys.length}개</span>{/if}
+		</div>
+		{#if keys}<Button size="sm" onclick={() => open('issue')}><Plus />키 발급</Button>{/if}
 	</div>
-	<form method="POST" action="?/userKey" {@attach enhance(submit)} class="grid gap-3 sm:grid-cols-2">
-		<div class="grid gap-2">
-			<Label for="{uid}-login">아이디</Label>
-			<Input id="{uid}-login" name="login" bind:value={login} autocomplete="off" autocapitalize="none" required />
-		</div>
-		<div class="grid gap-2">
-			<Label for="{uid}-password">비밀번호</Label>
-			<Input id="{uid}-password" name="password" type="password" bind:value={password} autocomplete="off" required />
-		</div>
-		<div class="grid gap-2">
-			<Label for="{uid}-label">키 이름</Label>
-			<Input id="{uid}-label" name="label" autocomplete="off" maxlength={100} placeholder="예: 내 노트북" />
-		</div>
-		<div class="grid gap-2">
-			<Label for="{uid}-permission">권한</Label>
-			<NativeSelect.Root id="{uid}-permission" name="permission" autocomplete="off" class="w-full">
-				<NativeSelect.Option value="ro">읽기</NativeSelect.Option>
-				<NativeSelect.Option value="rw">읽기 및 쓰기</NativeSelect.Option>
-			</NativeSelect.Root>
-		</div>
-		<Button type="submit" name="intent" value="issue" size="lg" class="h-10 w-full">발급</Button>
-		<Button type="submit" name="intent" value="list" size="lg" variant="outline" class="h-10 w-full">내 키 보기</Button>
-	</form>
-	{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+	<p class="text-xs text-muted-foreground">Claude 같은 AI에 내 데이터를 연결할 때 씁니다.</p>
+	{#if message && !dialog}<p class="text-destructive" role="alert">{message}</p>{/if}
 
 	{#if key}
-		<div class="flex flex-col gap-2 rounded-xl border border-brand-orange p-3">
-			<p class="text-xs text-muted-foreground">지금 한 번만 보여 줍니다. 옮겨 두세요.</p>
-			<div class="flex flex-wrap items-center gap-2">
+		<Card.Root class="shrink-0 border-brand-orange">
+			<Card.Header>
+				<Card.Title>새 키</Card.Title>
+				<Card.Description>AI 도구의 설정에 옮겨 두세요. 나중에는 아래 목록에서 마스터 계정을 확인하고 다시 볼 수 있습니다.</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-wrap items-center gap-2">
 				<code class="rounded bg-muted px-2 py-1 text-sm break-all">{key}</code>
-				<Button size="sm" variant="outline" onclick={async () => (copied = await copyText(key, '사용자 키'))}>{copied ? '복사됨' : '복사'}</Button>
-			</div>
-		</div>
+				<Button size="sm" variant="outline" onclick={async () => (copied = await copyText(key, 'MCP용 키'))}>{copied ? '복사됨' : '복사'}</Button>
+			</Card.Content>
+		</Card.Root>
 	{/if}
 
-	{#if keys}
-		<ul class="divide-y rounded-xl border px-3">
+	{#if !keys}
+		<div class="flex flex-col items-center gap-3 rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">
+			<p>마스터 계정을 인증하면 키가 보입니다.</p>
+			<Button size="sm" onclick={() => open('auth')}>인증</Button>
+		</div>
+	{:else if keys.length}
+		<ul class="grid grid-cols-1 gap-2">
 			{#each keys as item (item.id)}
-				<li class="flex flex-wrap items-center justify-between gap-2 py-2">
-					<span class="flex min-w-0 items-center gap-2">
-						<KeyRound class="size-4 shrink-0" />
-						<span class="truncate">{item.label || '이름 없음'}</span>
-						<Badge variant={item.write ? 'default' : 'secondary'}>{item.write ? '읽기 및 쓰기' : '읽기'}</Badge>
-						<span class="text-xs text-muted-foreground">{formatAgo(item.createdAt)} 발급</span>
+				<li class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border bg-card p-4 shadow-xs">
+					<span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10"><KeyRound class="size-5" /></span>
+					<span class="flex min-w-40 flex-1 flex-col gap-0.5">
+						<span class="flex items-center gap-2">
+							<span class="truncate font-bold">{item.label || '이름 없음'}</span>
+							<Badge variant={item.write ? 'default' : 'secondary'}>{item.write ? '읽기 및 쓰기' : '읽기'}</Badge>
+						</span>
+						<span class="text-xs text-muted-foreground">
+							<code>dbxk_{item.id.slice(0, 6)}••••</code> ·
+							<span title={formatTime(item.createdAt)}>{formatAgo(item.createdAt)} 발급</span>
+							· <span title={formatTime(item.lastUsedAt)}>마지막 사용 {formatAgo(item.lastUsedAt)}</span>
+							{#if item.expiresAt}· {formatTime(item.expiresAt)} 만료{/if}
+						</span>
 					</span>
-					<form method="POST" action="?/userKey" {@attach enhance(submit)}>
-						<input type="hidden" name="intent" value="revoke" />
-						<input type="hidden" name="id" value={item.id} />
-						<input type="hidden" name="login" value={login} />
-						<input type="hidden" name="password" value={password} />
-						<Button type="submit" size="sm" variant="outline">폐기</Button>
-					</form>
+					<span class="ml-auto flex gap-2">
+						{#each [['reissue', '재발급'], ['revoke', '폐기']] as [intent, text] (intent)}
+							<form method="POST" action="?/userKey" {@attach enhance(send)}>
+								<input type="hidden" name="intent" value={intent} />
+								<input type="hidden" name="id" value={item.id} />
+								<Button type="submit" size="sm" variant="outline">{text}</Button>
+							</form>
+						{/each}
+					</span>
+					<div class="w-full">
+						{#if item.revealable}
+							<SecretField url="/databases/{database}/mcp-key" id={item.id} what="MCP용 키" master />
+						{:else}
+							<p class="text-xs text-muted-foreground">예전에 발급한 키는 다시 볼 수 없습니다. 재발급하면 볼 수 있습니다.</p>
+						{/if}
+					</div>
 				</li>
-			{:else}
-				<li class="py-3 text-center text-muted-foreground">쓰고 있는 사용자 키가 없습니다.</li>
 			{/each}
 		</ul>
+	{:else}
+		<p class="rounded-2xl border border-dashed px-4 py-8 text-center text-muted-foreground">쓰고 있는 키가 없습니다. '키 발급'으로 만드세요.</p>
 	{/if}
 </section>
+
+<Dialog.Root open={dialog !== null} onOpenChange={(value) => !value && (dialog = null)}>
+	<Dialog.Content class="max-h-[85dvh] overflow-y-auto">
+		<Dialog.Header>
+			<Dialog.Title>{dialog === 'issue' ? 'MCP용 키 발급' : '마스터 인증'}</Dialog.Title>
+			<Dialog.Description>
+				{dialog === 'issue' ? '발급한 키는 목록에서 마스터 계정을 확인하고 다시 볼 수 있습니다.' : '암호 DB를 만들 때 정한 마스터 아이디와 비밀번호를 넣습니다.'}
+			</Dialog.Description>
+		</Dialog.Header>
+		<form method="POST" action="?/userKey" {@attach enhance(send)} class="grid gap-4">
+			<input type="hidden" name="intent" value={dialog === 'issue' ? 'issue' : 'list'} />
+			{#if dialog === 'issue'}
+				<div class="grid gap-2">
+					<Label for="{uid}-label">이름</Label>
+					<Input id="{uid}-label" name="label" autocomplete="off" maxlength={100} placeholder="예: 내 노트북" />
+				</div>
+				<div class="grid gap-2">
+					<Label for="{uid}-permission">권한</Label>
+					<NativeSelect.Root id="{uid}-permission" name="permission" autocomplete="off" class="w-full">
+						<NativeSelect.Option value="ro">읽기</NativeSelect.Option>
+						<NativeSelect.Option value="rw">읽기 및 쓰기</NativeSelect.Option>
+					</NativeSelect.Root>
+				</div>
+			{:else}
+				<div class="grid gap-2">
+					<Label for="{uid}-login">마스터 아이디</Label>
+					<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" required />
+				</div>
+				<div class="grid gap-2">
+					<Label for="{uid}-password">마스터 비밀번호</Label>
+					<Input id="{uid}-password" name="password" type="password" autocomplete="off" required />
+				</div>
+			{/if}
+			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
+			<Dialog.Footer>
+				<Button type="submit">{dialog === 'issue' ? '발급' : '인증'}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

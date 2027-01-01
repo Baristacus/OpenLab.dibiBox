@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { Check, Copy, KeyRound, Plug, Plus, Download } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
@@ -24,17 +25,20 @@
 		keys,
 		grants,
 		vault = false,
-		form
+		form,
+		children
 	}: {
 		database: string;
 		account: string;
 		keys: KeyRecord[];
 		/** OAuth 로그인으로 연결한 앱. */
 		grants: Grant[];
-		/** 암호 DB면 MCP 연결과 OAuth 연결은 보이지 않는다. */
+		/** 암호 DB면 OAuth 연결은 보이지 않는다. */
 		vault?: boolean;
 		/** 키 액션의 결과. 새 키 원문이나 오류 안내가 담긴다. */
 		form: { key?: string; message?: string } | null;
+		/** MCP 연결 안내와 API 키 사이에 넣는 내용. */
+		children?: Snippet;
 	} = $props();
 	let copied = $state(false);
 
@@ -43,7 +47,7 @@
 	}
 	let method = $state('oauth');
 	const command = $derived.by(() => {
-		// 암호 DB는 사용자 키로만 연결한다.
+		// 암호 DB는 MCP용 키로만 연결한다.
 		if (vault)
 			return `claude mcp add --transport http ${database} ${page.url.origin}/api/${account}/${database}/mcp --header "Authorization: Bearer $DIBIBOX_KEY"`;
 		const base = `claude mcp add --transport http ${database} ${page.url.origin}/api/${account}/${database}/mcp`;
@@ -88,7 +92,7 @@
 		</Button>
 	</div>
 	<p class="text-xs text-muted-foreground">
-		위에서 발급한 <strong>사용자 키</strong>를 <code>DIBIBOX_KEY</code> 환경 변수에 넣고 실행합니다. 아래의 API 키로는 MCP에 연결할 수 없습니다.
+		아래에서 발급한 <strong>MCP용 키</strong>를 <code>DIBIBOX_KEY</code> 환경 변수에 넣고 실행합니다. 아래의 API 키로는 MCP에 연결할 수 없습니다.
 		조회한 내용은 연결한 AI 서비스로 전달됩니다.
 	</p>
 </section>
@@ -136,6 +140,8 @@
 
 {/if}
 
+{@render children?.()}
+
 <section class="flex shrink-0 flex-col gap-3">
 	<div class="flex items-center justify-between gap-2">
 		<div class="flex items-baseline gap-2">
@@ -147,7 +153,7 @@
 			<Dialog.Content>
 				<Dialog.Header>
 					<Dialog.Title>{database}의 키 발급</Dialog.Title>
-					<Dialog.Description>발급한 키는 목록에서 비밀번호를 확인하고 다시 볼 수 있습니다.</Dialog.Description>
+					<Dialog.Description>발급한 키는 목록에서 dibiBox 비밀번호를 확인하고 다시 볼 수 있습니다.</Dialog.Description>
 				</Dialog.Header>
 				<form method="POST" action="?/issue" {@attach enhance(withLoading(issue))} class="grid gap-4">
 					<div class="grid gap-2">
@@ -169,12 +175,13 @@
 			</Dialog.Content>
 		</Dialog.Root>
 	</div>
+	{#if vault}<p class="text-xs text-muted-foreground">회원 가입을 받는 서비스를 만들 때만 필요합니다. 키를 볼 때는 dibiBox 비밀번호를 확인합니다.</p>{/if}
 
 	{#if form && 'key' in form && form.key}
 		<Card.Root class="shrink-0 border-brand-orange">
 			<Card.Header>
 				<Card.Title>새 키</Card.Title>
-				<Card.Description>앱의 설정에 옮겨 두세요. 나중에는 아래 목록에서 비밀번호를 확인하고 다시 볼 수 있습니다.</Card.Description>
+				<Card.Description>앱의 설정에 옮겨 두세요. 나중에는 아래 목록에서 dibiBox 비밀번호를 확인하고 다시 볼 수 있습니다.</Card.Description>
 			</Card.Header>
 			<Card.Content class="flex flex-wrap items-center gap-2">
 				<code class="rounded bg-muted px-2 py-1 text-sm break-all">{form.key}</code>

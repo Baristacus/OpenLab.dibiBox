@@ -8,7 +8,7 @@
 	import { notify } from '#lib/toast.svelte.js';
 
 	/** 가려 둔 비밀값. 보거나 복사할 때 서버에서 받아 오며, 필요하면 비밀번호를 묻는다. */
-	let { url, id, what }: { url: string; id: string; what: string } = $props();
+	let { url, id, what, master = false }: { url: string; id: string; what: string; /** 암호 DB의 마스터 아이디와 비밀번호를 묻는다. */ master?: boolean } = $props();
 	const uid = $props.id();
 	// 받아 온 값. 가리면 지운다.
 	let secret = $state('');
@@ -16,6 +16,7 @@
 	let copied = $state(false);
 	let busy = $state(false);
 	let asking = $state<'show' | 'copy' | null>(null);
+	let login = $state('');
 	let password = $state('');
 	let message = $state('');
 
@@ -26,7 +27,7 @@
 				const response = await fetch(url, {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ id, password })
+					body: JSON.stringify(master ? { id, login, password } : { id, password })
 				});
 				const data = await response.json().catch(() => null);
 				if (data?.code === 'PASSWORD_REQUIRED') {
@@ -47,7 +48,7 @@
 			}
 		}
 		asking = null;
-		password = '';
+		login = password = '';
 		message = '';
 		if (action === 'show') shown = true;
 		// 기다린 뒤에는 복사를 막는 브라우저가 있다. 그때는 값을 보여 주어 다시 누르거나 직접 고를 수 있게 한다.
@@ -80,15 +81,17 @@
 	onOpenChange={(open) => {
 		if (!open) {
 			asking = null;
-			password = '';
+			login = password = '';
 			message = '';
 		}
 	}}
 >
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>비밀번호 확인</Dialog.Title>
-			<Dialog.Description>키를 보려면 로그인 비밀번호를 입력하세요. 확인하면 5분 동안 다시 묻지 않습니다.</Dialog.Description>
+			<Dialog.Title>{master ? '마스터 확인' : 'dibiBox 비밀번호 확인'}</Dialog.Title>
+			<Dialog.Description>
+				{master ? '키를 보려면 마스터 아이디와 비밀번호를 한 번 더 입력하세요.' : '키를 보려면 dibiBox에 로그인할 때 쓰는 비밀번호를 입력하세요. 확인하면 5분 동안 다시 묻지 않습니다.'}
+			</Dialog.Description>
 		</Dialog.Header>
 		<form
 			class="grid gap-4"
@@ -97,13 +100,19 @@
 				if (asking) run(asking);
 			}}
 		>
+			{#if master}
+				<div class="grid gap-2">
+					<Label for="{uid}-login">마스터 아이디</Label>
+					<Input id="{uid}-login" autocomplete="off" autocapitalize="none" bind:value={login} required />
+				</div>
+			{/if}
 			<div class="grid gap-2">
-				<Label for="{uid}-password">비밀번호</Label>
-				<Input id="{uid}-password" type="password" autocomplete="current-password" bind:value={password} required />
+				<Label for="{uid}-password">{master ? '마스터 비밀번호' : 'dibiBox 비밀번호'}</Label>
+				<Input id="{uid}-password" type="password" autocomplete={master ? 'off' : 'current-password'} bind:value={password} required />
 			</div>
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>
-				<Button type="submit" disabled={busy || !password}>확인</Button>
+				<Button type="submit" disabled={busy || !password || (master && !login)}>확인</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

@@ -8,7 +8,7 @@ import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
 import { issueKey } from '../keys/index.ts';
 import { createBackup, restoreBackup } from '../backup.ts';
-import { deleteUser, findUser, userCount } from '../vault/admin.ts';
+import { deleteUser, findUser, masterKeys, revealMasterKey, userCount } from '../vault/admin.ts';
 import { asAppError } from '../vault/limit.ts';
 import { vaultRunner } from '../vault/runner.ts';
 import { readAuthorization } from '../oauth/authorize.ts';
@@ -239,6 +239,60 @@ describe('관리자의 사용자 삭제', () => {
 	test('예상 못 한 오류는 내용을 버려 출력하는 곳까지 가지 않는다', async () => {
 		const failed = asAppError(() => Promise.reject(new Error('비밀 값이 섞인 오류')));
 		await expect(failed).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR', message: '서버에서 오류가 났습니다.' });
+	});
+});
+
+describe('관리 화면의 MCP용 키', () => {
+	async function issueMemberKey(record: { id: string }) {
+		const dbKey = issueKey(record.id, 'member-app', 'rw');
+		const login = await call('auth/login', dbKey, { database: 'keys', body: { login: 'other', password: 'other-pass1' } });
+		const { token } = login.body;
+		const made = await call('auth/keys', dbKey, { database: 'keys', user: token, body: { password: 'other-pass1' } });
+		return made.body.key as string;
+	}
+
+	test('마스터 계정만 발급, 재발급, 폐기한다', async () => {
+		const { record } = await createVaultDatabase(account, 'keys', [{ name: 'notes', columns: { body: 'TEXT' } }], 'owner', 'owner-pass1');
+		// 이전 버전이 만든 DB에는 마지막 사용 시각의 열이 없다.
+		const file = new Database(filePath(record));
+		file.run('ALTER TABLE _api_keys DROP COLUMN last_used_at');
+		file.close();
+
+		const owner = (change: Parameters<typeof masterKeys>[3]) => masterKeys(record, 'owner', 'owner-pass1', change);
+		const issued = await owner({ intent: 'issue', label: '노트북', write: false });
+		const [item] = issued.userKeys;
+		expect(item).toMatchObject({ label: '노트북', write: false, lastUsedAt: null });
+
+		// 마스터가 아닌 계정은 비밀번호가 맞아도 다루지 못한다.
+		const dbKey = issueKey(record.id, 'app', 'rw');
+		await call('auth/signup', dbKey, { database: 'keys', body: { login: 'other', password: 'other-pass1' } });
+		await expect(masterKeys(record, 'other', 'other-pass1', { intent: 'list' })).rejects.toThrow('마스터 계정');
+		await expect(masterKeys(record, 'owner', 'wrong-pass1', { intent: 'list' })).rejects.toThrow();
+
+		const select = { database: 'keys', body: { sql: 'SELECT body FROM notes' } };
+		expect((await call('query', issued.userKey!, select)).status).toBe(200);
+		const [used] = (await owner({ intent: 'list' })).userKeys;
+		expect(Math.abs(Date.now() - used.lastUsedAt!)).toBeLessThan(60_000);
+
+		// 마스터의 키만 다시 볼 수 있고, 볼 때마다 마스터를 확인한다.
+		expect(await revealMasterKey(record, 'owner', 'owner-pass1', item.id)).toBe(issued.userKey!);
+		await expect(revealMasterKey(record, 'other', 'other-pass1', item.id)).rejects.toThrow('마스터 계정');
+		await expect(revealMasterKey(record, 'owner', 'wrong-pass1', item.id)).rejects.toThrow();
+		const member = await issueMemberKey(record);
+		const stored = new Database(filePath(record), { readonly: true });
+		expect(stored.query('SELECT count(*) AS n FROM _api_keys WHERE sealed IS NOT NULL').get()).toEqual({ n: 1 });
+		expect(JSON.stringify(stored.query('SELECT * FROM _api_keys').all())).not.toContain(member.split('.')[1]);
+		stored.close();
+
+		const renewed = await owner({ intent: 'reissue', id: item.id });
+		expect(await revealMasterKey(record, 'owner', 'owner-pass1', renewed.userKeys[0].id)).toBe(renewed.userKey!);
+		expect((await call('query', issued.userKey!, select)).status).toBe(401);
+		expect((await call('query', renewed.userKey!, select)).status).toBe(200);
+		expect(renewed.userKeys).toMatchObject([{ label: '노트북', write: false }]);
+
+		expect((await owner({ intent: 'revoke', id: renewed.userKeys[0].id })).userKeys).toEqual([]);
+		expect((await call('query', renewed.userKey!, select)).status).toBe(401);
+		await expect(owner({ intent: 'revoke', id: item.id })).rejects.toThrow('키를 찾을 수 없습니다');
 	});
 });
 

@@ -103,6 +103,15 @@ export class Vault {
 		// 표시가 없는 이전의 DB는 가장 먼저 만든 계정을 마스터로 정한다. id가 UUIDv7이라 만든 순서대로다.
 		if (!meta.some((m) => m.key === 'master'))
 			db.run("INSERT OR IGNORE INTO _meta SELECT 'master', id FROM _users ORDER BY id LIMIT 1");
+		// 이전의 DB에는 사용자 키의 마지막 사용 시각과 다시 보기용 원문이 없다.
+		for (const column of ['last_used_at INTEGER', 'sealed TEXT'])
+			if (!db.query('SELECT 1 FROM pragma_table_info(\'_api_keys\') WHERE name = ?').get(column.split(' ')[0]))
+				try {
+					db.run(`ALTER TABLE _api_keys ADD COLUMN ${column}`);
+				} catch (error) {
+					// 같은 때에 연 다른 실행기가 먼저 넣었다.
+					if (!String(error).includes('duplicate column')) throw error;
+				}
 	}
 
 	/** 암호 DB를 새로 만든다. 구조는 개발자가 정하며 사용자 SQL로는 바꿀 수 없다. */
@@ -115,7 +124,7 @@ export class Vault {
 				'CREATE TABLE _users (id TEXT PRIMARY KEY, login_hash TEXT NOT NULL UNIQUE, salt BLOB NOT NULL, password_wrap TEXT NOT NULL, recovery_wrap TEXT NOT NULL)'
 			);
 			db.run(
-				'CREATE TABLE _api_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wrap TEXT NOT NULL, label TEXT NOT NULL, write INTEGER NOT NULL, expires_at INTEGER, created_at INTEGER NOT NULL)'
+				'CREATE TABLE _api_keys (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wrap TEXT NOT NULL, label TEXT NOT NULL, write INTEGER NOT NULL, expires_at INTEGER, created_at INTEGER NOT NULL, last_used_at INTEGER, sealed TEXT)'
 			);
 			db.run(
 				'CREATE TABLE _sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, wrap TEXT NOT NULL, expires_at INTEGER NOT NULL)'
@@ -243,16 +252,17 @@ export class Vault {
 		// 권한과 만료를 함께 묶어, 파일에서 고치면 풀리지 않게 한다.
 		const wrap = seal(secretKey(secret, Buffer.from(id)), dataKey, keyAad(id, userId, write, expiresAt));
 		this.db
-			.query('INSERT INTO _api_keys VALUES (?, ?, ?, ?, ?, ?, ?)')
+			.query('INSERT INTO _api_keys (id, user_id, wrap, label, write, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
 			.run(id, userId, wrap, seal(dataKey, Buffer.from(label), `label:${id}`), write ? 1 : 0, expiresAt, this.now());
+		this.keepKey(userId, dataKey, id, text);
 		return { id, key: text, expiresAt };
 	}
 
 	listKeys(token: string) {
 		const { userId, dataKey } = this.unlock({ token });
 		return this.db
-			.query<{ id: string; label: string; write: number; expires_at: number | null; created_at: number }, [string]>(
-				'SELECT id, label, write, expires_at, created_at FROM _api_keys WHERE user_id = ? ORDER BY created_at, id'
+			.query<{ id: string; label: string; write: number; expires_at: number | null; created_at: number; last_used_at: number | null; revealable: number }, [string]>(
+				'SELECT id, label, write, expires_at, created_at, last_used_at, sealed IS NOT NULL AS revealable FROM _api_keys WHERE user_id = ? ORDER BY created_at, id'
 			)
 			.all(userId)
 			.map((k) => ({
@@ -260,8 +270,54 @@ export class Vault {
 				label: open(dataKey, k.label, `label:${k.id}`).toString(),
 				write: Boolean(k.write),
 				expiresAt: k.expires_at,
-				createdAt: k.created_at
+				createdAt: k.created_at,
+				lastUsedAt: k.last_used_at,
+				revealable: Boolean(k.revealable)
 			}));
+	}
+
+	/** 이름, 권한, 만료는 그대로 두고 키만 새로 만든다. 이전 키는 바로 못 쓴다. */
+	reissueApiKey(token: string, password: string, id: string) {
+		const { userId, dataKey } = this.confirm(token, password);
+		const old = this.db
+			.query<{ label: string; write: number; expires_at: number | null }, [string, string]>(
+				'SELECT label, write, expires_at FROM _api_keys WHERE id = ? AND user_id = ?'
+			)
+			.get(id, userId);
+		if (!old) throw new VaultError('NOT_YOURS', '이 아이디로 발급한 키가 아닙니다.');
+		const next = newSecret('dbxk');
+		// 권한과 만료는 id와 함께 묶여 있어 새 id로 다시 잠근다.
+		const wrap = seal(secretKey(next.secret, Buffer.from(next.id)), dataKey, keyAad(next.id, userId, Boolean(old.write), old.expires_at));
+		const label = seal(dataKey, open(dataKey, old.label, `label:${id}`), `label:${next.id}`);
+		this.db.transaction(() => {
+			this.db.query('DELETE FROM _api_keys WHERE id = ?').run(id);
+			this.db
+				.query('INSERT INTO _api_keys (id, user_id, wrap, label, write, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+				.run(next.id, userId, wrap, label, old.write, old.expires_at, this.now());
+			this.keepKey(userId, dataKey, next.id, next.text);
+		}).immediate();
+		return { id: next.id, key: next.text };
+	}
+
+	/** 마스터의 키만 관리 화면에서 다시 볼 수 있게, 마스터의 열쇠로 잠가 둔다. 회원의 키는 원문을 남기지 않는다. */
+	private keepKey(userId: string, dataKey: Buffer, id: string, text: string) {
+		if (this.isMaster(userId))
+			this.db.query('UPDATE _api_keys SET sealed = ? WHERE id = ?').run(seal(dataKey, Buffer.from(text), `key:${id}`), id);
+	}
+
+	revealKey(token: string, id: string) {
+		const { userId, dataKey } = this.unlock({ token });
+		const found = this.db
+			.query<{ sealed: string | null }, [string, string]>('SELECT sealed FROM _api_keys WHERE id = ? AND user_id = ?')
+			.get(id, userId);
+		if (!found?.sealed) throw new VaultError('NOT_YOURS', '다시 볼 수 없는 키입니다.');
+		return open(dataKey, found.sealed, `key:${id}`).toString();
+	}
+
+	/** 관리 화면의 MCP용 키는 마스터 계정만 다룬다. */
+	requireMaster(token: string) {
+		if (!this.isMaster(this.unlock({ token }).userId))
+			throw new VaultError('NOT_MASTER', '마스터 계정의 아이디와 비밀번호를 넣으세요.');
 	}
 
 	/** 본인의 키만 폐기한다. */
@@ -567,6 +623,14 @@ export class Vault {
 					),
 				key
 			);
+			try {
+				// 일반 DB의 키처럼 1분에 한 번만 적는다.
+				this.db
+					.query('UPDATE _api_keys SET last_used_at = ?1 WHERE id = ?2 AND (last_used_at IS NULL OR last_used_at <= ?1 - 60000)')
+					.run(this.now(), id);
+			} catch {
+				// 다른 쓰기가 오래 잡고 있으면 다음 요청에서 적는다.
+			}
 			return { userId: key!.user_id, dataKey, write: Boolean(key!.write) };
 		}
 		const { id, secret } = parseSecret('dbxs', auth.token);

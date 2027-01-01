@@ -268,8 +268,9 @@
 		{/if}
 
 		<Tabs.Content value="keys" class="flex flex-col gap-6">
-			{#if data.vault}<UserKeys />{/if}
-			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault={!!data.vault} {form} />
+			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault={!!data.vault} {form}>
+				{#if data.vault}{#key name}<UserKeys database={name} />{/key}{/if}
+			</KeysPanel>
 		</Tabs.Content>
 
 		<Tabs.Content value="manage" class="grid grid-cols-1 gap-4 md:grid-cols-2">

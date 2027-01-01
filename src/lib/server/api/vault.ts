@@ -87,7 +87,9 @@ export async function createUserKey(request: Request, params: Address, body: unk
 
 export async function listUserKeys(request: Request, params: Address) {
 	const { record } = open(request, params);
-	return { keys: await vaultRunner.call(filePath(record), 'listKeys', userToken(request)) };
+	const keys = await vaultRunner.call(filePath(record), 'listKeys', userToken(request));
+	// 다시 보기는 관리 화면의 마스터 키에만 있다.
+	return { keys: keys.map(({ revealable: _, ...key }) => key) };
 }
 
 export async function revokeUserKey(request: Request, params: Address, id: string) {

@@ -134,7 +134,7 @@
 					<h2 class="text-base font-bold">새 키</h2>
 					<p>
 						앱의 설정에 옮겨 두세요.
-						{bucket.storage === 'local' ? '비밀키는 아래 목록에서 비밀번호를 확인하고 다시 볼 수 있습니다.' : '비밀키는 지금 한 번만 보입니다.'}
+						{bucket.storage === 'local' ? '비밀키는 아래 목록에서 dibiBox 비밀번호를 확인하고 다시 볼 수 있습니다.' : '비밀키는 지금 한 번만 보입니다.'}
 					</p>
 					<pre class="overflow-auto rounded-lg bg-muted p-3 text-xs">{settings}</pre>
 					<Button size="sm" class="self-start" onclick={() => copy(settings, '접속 설정')}>

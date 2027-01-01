@@ -1,5 +1,5 @@
 /*
- * 관리 화면에서 하는 암호 DB 작업. 관리자는 구조를 바꾸고, 사용자 키는 그 사용자의 아이디와 비밀번호로 발급한다.
+ * 관리 화면에서 하는 암호 DB 작업. 관리자는 구조를 바꿀 수 있고, MCP용 키는 마스터 계정의 아이디와 비밀번호를 확인해야 다룬다.
  * 데이터는 여기서도 볼 수 없다.
  */
 import { AppError } from '../errors.ts';
@@ -79,23 +79,33 @@ export const findUser = (record: DbRecord, login: string) =>
 		return { login, ...info };
 	});
 
+/** 마스터 계정을 확인하고 MCP용 키의 원문을 돌려준다. */
+export const revealMasterKey = (record: DbRecord, login: string, password: string, id: string) =>
+	asUser(record, login, password, async (path, token) => {
+		await vaultRunner.call(path, 'requireMaster', token);
+		return vaultRunner.call(path, 'revealKey', token, id);
+	});
+
 /** 사용자와 그 데이터를 지운다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해야 한다. */
 export const deleteUser = (record: DbRecord, login: string) =>
 	asAppError(async () => {
 		if (!(await vaultRunner.call(filePath(record), 'adminDelete', login))) throw noUser();
 	});
 
-export const issueUserKey = (record: DbRecord, login: string, password: string, label: string, write: boolean) =>
-	asUser(record, login, password, async (path, token) => {
-		const { key } = await vaultRunner.call(path, 'createApiKey', token, password, { label: label.trim(), write });
-		return key;
-	});
+export type MasterKeyChange =
+	| { intent: 'list' }
+	| { intent: 'issue'; label: string; write: boolean }
+	| { intent: 'reissue' | 'revoke'; id: string };
 
-export const userKeys = (record: DbRecord, login: string, password: string) =>
-	asUser(record, login, password, (path, token) => vaultRunner.call(path, 'listKeys', token));
-
-export const revokeUserKey = (record: DbRecord, login: string, password: string, id: string) =>
+/** 마스터 계정을 확인하고 그 계정의 MCP용 키를 바꾼 뒤 목록을 돌려준다. 새 키는 이때 한 번만 나온다. */
+export const masterKeys = (record: DbRecord, login: string, password: string, change: MasterKeyChange) =>
 	asUser(record, login, password, async (path, token) => {
-		await vaultRunner.call(path, 'revokeKey', token, id);
-		return vaultRunner.call(path, 'listKeys', token);
+		await vaultRunner.call(path, 'requireMaster', token);
+		let userKey: string | undefined;
+		if (change.intent === 'issue')
+			({ key: userKey } = await vaultRunner.call(path, 'createApiKey', token, password, { label: change.label.trim(), write: change.write }));
+		if (change.intent === 'reissue') ({ key: userKey } = await vaultRunner.call(path, 'reissueApiKey', token, password, change.id));
+		if (change.intent === 'revoke' && !(await vaultRunner.call(path, 'revokeKey', token, change.id)))
+			throw new AppError(404, 'KEY_NOT_FOUND', '키를 찾을 수 없습니다.');
+		return { userKey, userKeys: await vaultRunner.call(path, 'listKeys', token) };
 	});

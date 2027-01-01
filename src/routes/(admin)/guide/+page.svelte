@@ -139,7 +139,7 @@
 				<p><strong>비밀번호와 복구 키를 모두 잃으면 그 데이터는 누구도 열 수 없습니다.</strong></p>
 				<h3 class={sub}>AI 도구 연결하기</h3>
 				<ol class={steps}>
-					<li><strong>API 키</strong> 탭의 <strong>사용자 키</strong>에서 암호 DB의 아이디와 비밀번호를 넣고 발급합니다.</li>
+					<li><strong>API 키</strong> 탭의 <strong>MCP용 키</strong>에서 <strong>인증</strong>을 눌러 마스터 아이디와 비밀번호를 넣은 뒤 <strong>키 발급</strong>을 누릅니다.</li>
 					<li>같은 탭의 <strong>MCP 연결</strong> 명령으로 연결합니다. 그 사용자의 데이터만 보입니다.</li>
 				</ol>
 				<p>조회한 내용은 연결한 AI 서비스로 전달됩니다.</p>

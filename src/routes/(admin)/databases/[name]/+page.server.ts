@@ -8,7 +8,7 @@ import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
-import { changeTables, deleteUser, findUser, userCount, issueUserKey, revokeUserKey, userKeys, vaultTables } from '#lib/server/vault/admin.ts';
+import { changeTables, deleteUser, findUser, userCount, vaultTables, masterKeys, type MasterKeyChange } from '#lib/server/vault/admin.ts';
 
 import { changeSql, type Change } from '#lib/table-sql.js';
 
@@ -102,12 +102,14 @@ export const actions = {
 		const record = find(locals.account!.id, params.name);
 		const form = await request.formData();
 		const text = (name: string) => String(form.get(name) ?? '');
-		return attempt(async () => {
-			if (form.get('intent') === 'list') return { userKeys: await userKeys(record, text('login'), text('password')) };
-			if (form.get('intent') === 'revoke')
-				return { userKeys: await revokeUserKey(record, text('login'), text('password'), text('id')) };
-			return { userKey: await issueUserKey(record, text('login'), text('password'), text('label'), text('permission') === 'rw') };
-		});
+		const intent = text('intent');
+		const change: MasterKeyChange =
+			intent === 'issue'
+				? { intent, label: text('label'), write: text('permission') === 'rw' }
+				: intent === 'reissue' || intent === 'revoke'
+					? { intent, id: text('id') }
+					: { intent: 'list' };
+		return attempt(() => masterKeys(record, text('login'), text('password'), change));
 	},
 	// 아이디는 주소가 아니라 본문으로 받는다. 주소는 리버스 프록시의 기록에 남는다.
 	findUser: async ({ request, locals, params }) => {
