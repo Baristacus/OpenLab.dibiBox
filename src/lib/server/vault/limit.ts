@@ -32,6 +32,7 @@ export const loginKey = (record: { id: string }, kind: string, login: string) =>
 const STATUS: Record<string, number> = {
 	AUTH_FAILED: 401,
 	NOT_YOURS: 403,
+	MASTER_ACCOUNT: 403,
 	READ_ONLY: 403,
 	QUERY_TIMEOUT: 408,
 	DATABASE_EXISTS: 409,

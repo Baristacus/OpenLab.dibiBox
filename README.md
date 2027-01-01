@@ -46,7 +46,7 @@ PocketBase나 Supabase가 인증까지 갖춘 백엔드라면, dibiBox는 데이
 
 <img src="docs/screenshots/vault-tables.png" alt="암호 DB의 테이블 구조 화면" width="100%">
 
-<img src="docs/screenshots/vault-new.png" alt="암호 DB를 만들며 첫 사용자를 정하는 창" width="100%">
+<img src="docs/screenshots/vault-new.png" alt="암호 DB를 만들며 마스터 계정을 정하는 창" width="100%">
 
 ## 내려받기
 
@@ -302,7 +302,7 @@ SQL은 서버와 분리된 프로세스(최대 4개)에서 실행합니다. 시�
 
 ### 만들기
 
-1. "새 데이터베이스"에서 종류를 **암호 DB**로 고르고, 첫 사용자의 아이디와 비밀번호를 입력합니다. dibiBox 관리자 계정과는 별개입니다.
+1. "새 데이터베이스"에서 종류를 **암호 DB**로 고르고, 마스터 아이디와 비밀번호를 입력합니다. dibiBox 관리자 계정과는 별개입니다. 이 계정이 **마스터 계정**이며 관리 화면에서도 탈퇴로도 지울 수 없고, 데이터베이스를 삭제할 때 함께 지워집니다. 사용자 수에는 넣지 않습니다. 마스터 계정도 다른 사용자의 데이터는 볼 수 없습니다.
 2. **복구 키**를 옮겨 적습니다. 한 번만 보여 줍니다.
 3. "테이블" 탭에서 테이블과 열을 만듭니다. 모든 테이블에는 `id`(UUIDv7)와 `user_id`가 자동으로 들어갑니다. 열 타입은 `TEXT`, `INTEGER`, `REAL`, `BLOB`입니다.
 
@@ -319,7 +319,7 @@ SQL은 서버와 분리된 프로세스(최대 4개)에서 실행합니다. 시�
 | `POST /auth/recover` | `{login, recoveryKey, newPassword}` | 비밀번호 새로 정하기. 새 복구 키를 받고 모든 로그인이 끊깁니다 |
 | `POST /auth/logout` | 없음 | 접속 열쇠 폐기 |
 | `POST /auth/recovery-key` | `{password}` | 복구 키 재발급 |
-| `POST /auth/withdraw` | `{password}` | 사용자와 데이터 삭제. 되돌릴 수 없습니다 |
+| `POST /auth/withdraw` | `{password}` | 사용자와 데이터 삭제. 되돌릴 수 없습니다. 마스터 계정은 `MASTER_ACCOUNT`로 거절합니다 |
 | `GET /auth/keys` | 없음 | 내 사용자 키 목록 |
 | `POST /auth/keys` | `{password, label?, write?, days?}` | 사용자 키 발급. 한 번만 보여 줍니다 |
 | `DELETE /auth/keys/:id` | 없음 | 사용자 키 폐기 |

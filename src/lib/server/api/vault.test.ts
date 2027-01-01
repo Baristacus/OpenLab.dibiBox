@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
 import { app } from './app.ts';
 import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
@@ -173,8 +174,8 @@ describe('관리자의 사용자 삭제', () => {
 		const gone = await join('Leaver');
 		const stays = await join('stayer');
 
-		// 사용자 수와, 삭제하기 전에 확인할 정보. 첫 사용자까지 센다.
-		expect(await userCount(record)).toBe(3);
+		// 사용자 수와, 삭제하기 전에 확인할 정보. 마스터 계정은 세지 않는다.
+		expect(await userCount(record)).toBe(2);
 		const info = await findUser(record, 'Leaver');
 		expect(info).toMatchObject({ login: 'Leaver', rows: 1 });
 		expect(Math.abs(Date.now() - info.createdAt)).toBeLessThan(60_000);
@@ -189,7 +190,32 @@ describe('관리자의 사용자 삭제', () => {
 		expect((await send('auth/login', { login: 'leaver', password: 'join-pass1' })).status).toBe(401);
 		expect((await send('query', read, stays)).body.rows).toEqual([['stayer']]);
 		await expect(deleteUser(record, 'leaver')).rejects.toThrow('사용자가 없습니다');
-		expect(await userCount(record)).toBe(2);
+		expect(await userCount(record)).toBe(1);
+	});
+
+	test('마스터 계정은 관리자도 본인도 지울 수 없고, 표시가 없던 DB는 첫 계정이 마스터가 된다', async () => {
+		const { record } = await createVaultDatabase(account, 'owned', [], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'app', 'rw');
+		const send = (path: string, body: unknown, user?: string) => call(path, dbKey, { database: 'owned', user, body });
+		const refused = async () => {
+			await expect(deleteUser(record, 'owner')).rejects.toThrow('마스터 계정은 지울 수 없습니다');
+			const token = (await send('auth/login', { login: 'owner', password: 'owner-pass1' })).body.token;
+			const res = await send('auth/withdraw', { password: 'owner-pass1' }, token);
+			expect([res.status, res.body.error.code]).toEqual([403, 'MASTER_ACCOUNT']);
+		};
+
+		expect(await findUser(record, 'owner')).toMatchObject({ master: true });
+		expect(await userCount(record)).toBe(0);
+		await refused();
+
+		// 이전 버전이 만든 DB에는 마스터 표시가 없다.
+		await send('auth/signup', { login: 'later', password: 'later-pass1' });
+		const file = new Database(filePath(record));
+		file.run("DELETE FROM _meta WHERE key = 'master'");
+		file.close();
+		expect(await findUser(record, 'later')).toMatchObject({ master: false });
+		expect(await userCount(record)).toBe(1);
+		await refused();
 	});
 
 	test('암호 DB의 요청은 예상 못 한 오류도 출력하지 않는다', async () => {

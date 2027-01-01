@@ -100,6 +100,9 @@ export class Vault {
 		const meta = db.query<{ key: string; value: string }, []>('SELECT key, value FROM _meta').all();
 		const get = (key: string) => meta.find((m) => m.key === key)!.value;
 		this.secret = Buffer.from(get('secret'), 'base64');
+		// 표시가 없는 이전의 DB는 가장 먼저 만든 계정을 마스터로 정한다. id가 UUIDv7이라 만든 순서대로다.
+		if (!meta.some((m) => m.key === 'master'))
+			db.run("INSERT OR IGNORE INTO _meta SELECT 'master', id FROM _users ORDER BY id LIMIT 1");
 	}
 
 	/** 암호 DB를 새로 만든다. 구조는 개발자가 정하며 사용자 SQL로는 바꿀 수 없다. */
@@ -138,6 +141,7 @@ export class Vault {
 		try {
 			vault = Vault.create(path, tables);
 			const user = vault.signup(login, password);
+			vault.db.query("INSERT INTO _meta VALUES ('master', ?)").run(user.userId);
 			return { ...user, close: () => vault!.close() };
 		} catch (error) {
 			vault?.close();
@@ -281,8 +285,16 @@ export class Vault {
 		this.removeUser(this.confirm(token, password).userId);
 	}
 
+	/** 마스터 계정은 DB를 만들 때의 계정이다. 지울 수 없고, DB를 삭제할 때만 함께 사라진다. */
+	private isMaster(userId: string) {
+		return this.db.query<{ value: string }, []>("SELECT value FROM _meta WHERE key = 'master'").get()?.value === userId;
+	}
+
+	/** 마스터 계정을 뺀 사용자 수 */
 	userCount() {
-		return this.db.query<{ n: number }, []>('SELECT count(*) AS n FROM _users').get()!.n;
+		return this.db
+			.query<{ n: number }, []>("SELECT count(*) AS n FROM _users WHERE id NOT IN (SELECT value FROM _meta WHERE key = 'master')")
+			.get()!.n;
 	}
 
 	/** 삭제하기 전에 맞는 사람인지 확인할 정보. 내용은 열지 않고 행 수만 센다. */
@@ -293,7 +305,7 @@ export class Vault {
 		for (const { id } of this.schema().tables)
 			rows += this.db.query<{ n: number }, [string]>(`SELECT count(*) AS n FROM t${id} WHERE user_id = ?`).get(user.id)!.n;
 		// 사용자 id는 UUIDv7이라 앞 48비트가 만든 시각이다.
-		return { createdAt: parseInt(user.id.replaceAll('-', '').slice(0, 12), 16), rows };
+		return { createdAt: parseInt(user.id.replaceAll('-', '').slice(0, 12), 16), rows, master: this.isMaster(user.id) };
 	}
 
 	/** 관리자 삭제. 아이디를 정확히 알아야 한다. */
@@ -587,6 +599,7 @@ export class Vault {
 	}
 
 	private removeUser(userId: string) {
+		if (this.isMaster(userId)) throw new VaultError('MASTER_ACCOUNT', '마스터 계정은 지울 수 없습니다. 데이터베이스를 삭제하면 함께 지워집니다.');
 		this.db.transaction(() => {
 			for (const { id } of this.schema().tables) this.db.query(`DELETE FROM t${id} WHERE user_id = ?`).run(userId);
 			this.db.query('DELETE FROM _api_keys WHERE user_id = ?').run(userId);

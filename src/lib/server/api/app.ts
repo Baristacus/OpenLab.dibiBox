@@ -17,6 +17,7 @@ const errorBody = (status: number, code: string, message: string) =>
 const VAULT_STATUS: Record<string, number> = {
 	AUTH_FAILED: 401,
 	NOT_YOURS: 403,
+	MASTER_ACCOUNT: 403,
 	READ_ONLY: 403,
 	QUERY_TIMEOUT: 408,
 	LOGIN_TAKEN: 409,

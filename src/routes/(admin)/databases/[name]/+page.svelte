@@ -348,7 +348,7 @@
 						<h2 class="text-base font-bold">사용자 삭제</h2>
 					</div>
 					<p class="text-muted-foreground">
-						탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자를 지웁니다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해 찾으세요.
+						탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자를 지웁니다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해 찾으세요. 데이터베이스를 만들 때의 마스터 계정은 지울 수 없고 사용자 수에서도 빠집니다. 마스터 계정도 다른 사용자의 데이터는 볼 수 없습니다.
 					</p>
 					<form method="POST" action="?/findUser" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="flex gap-2">
 						<Input name="login" bind:value={userLogin} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="찾을 아이디" aria-label="찾을 아이디" class="h-10" />
@@ -361,6 +361,9 @@
 							<div><dt class="text-xs text-muted-foreground">가입한 때</dt><dd class="font-semibold">{formatTime(found.createdAt)}</dd></div>
 							<div><dt class="text-xs text-muted-foreground">데이터</dt><dd class="font-semibold tabular-nums">{found.rows.toLocaleString('ko-KR')}행</dd></div>
 						</dl>
+						{#if found.master}
+							<p class="text-muted-foreground" role="status">마스터 계정은 지울 수 없습니다. 데이터베이스를 삭제하면 함께 지워집니다.</p>
+						{:else}
 						<AlertDialog.Root bind:open={askingUser}>
 							<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', size: 'lg', class: 'h-10 w-full' })}>
 								<UserX />이 사용자 삭제
@@ -390,6 +393,7 @@
 								</form>
 							</AlertDialog.Content>
 						</AlertDialog.Root>
+						{/if}
 					{/if}
 				</section>
 			{/if}

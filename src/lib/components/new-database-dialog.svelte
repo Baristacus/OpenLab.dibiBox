@@ -39,7 +39,7 @@
 	<Dialog.Content onInteractOutside={(event) => made && event.preventDefault()}>
 		{#if made}
 		<Dialog.Header>
-			<Dialog.Title>복구 키를 보관하세요</Dialog.Title>
+			<Dialog.Title>마스터 계정의 복구 키를 보관하세요</Dialog.Title>
 			<Dialog.Description>
 				지금 한 번만 보여 줍니다. 비밀번호를 잊으면 이 키로 새로 정합니다. 비밀번호, 복구 키, 사용자 키를 모두 잃으면 데이터를 되살릴 수 없습니다.
 			</Dialog.Description>
@@ -89,18 +89,18 @@
 			</div>
 			{#if kind === 'vault'}
 				<p class="text-xs text-muted-foreground">
-					데이터를 잠가 저장해 관리자도 볼 수 없습니다. 이 DB를 쓸 첫 사용자를 지금 만듭니다. dibiBox 관리자 계정과는 별개입니다.
+					데이터를 잠가 저장해 관리자도 볼 수 없습니다. <strong>마스터 계정</strong>을 지금 만듭니다. dibiBox 관리자 계정과는 별개이며, 나중에 지울 수 없습니다.
 				</p>
 				<div class="grid gap-2">
-					<Label for="{uid}-login">아이디</Label>
+					<Label for="{uid}-login">마스터 아이디</Label>
 					<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="영문, 숫자 4자 이상" required />
 				</div>
 				<div class="grid gap-2">
-					<Label for="{uid}-password">비밀번호</Label>
+					<Label for="{uid}-password">마스터 비밀번호</Label>
 					<Input id="{uid}-password" name="password" type="password" autocomplete="new-password" minlength={8} placeholder="영문과 숫자를 넣어 8자 이상" required />
 				</div>
 				<div class="grid gap-2">
-					<Label for="{uid}-confirm">비밀번호 확인</Label>
+					<Label for="{uid}-confirm">마스터 비밀번호 확인</Label>
 					<Input id="{uid}-confirm" name="confirm" type="password" autocomplete="new-password" required />
 				</div>
 			{/if}
