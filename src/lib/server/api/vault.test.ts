@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,9 @@ import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
 import { issueKey } from '../keys/index.ts';
 import { createBackup, restoreBackup } from '../backup.ts';
-import { deleteUser } from '../vault/admin.ts';
+import { deleteUser, findUser, userCount } from '../vault/admin.ts';
+import { asAppError } from '../vault/limit.ts';
+import { vaultRunner } from '../vault/runner.ts';
 import { readAuthorization } from '../oauth/authorize.ts';
 import { registerClient } from '../oauth/clients.ts';
 
@@ -171,6 +173,13 @@ describe('관리자의 사용자 삭제', () => {
 		const gone = await join('Leaver');
 		const stays = await join('stayer');
 
+		// 사용자 수와, 삭제하기 전에 확인할 정보. 첫 사용자까지 센다.
+		expect(await userCount(record)).toBe(3);
+		const info = await findUser(record, 'Leaver');
+		expect(info).toMatchObject({ login: 'Leaver', rows: 1 });
+		expect(Math.abs(Date.now() - info.createdAt)).toBeLessThan(60_000);
+		await expect(findUser(record, 'nobody')).rejects.toThrow('사용자가 없습니다');
+
 		await expect(deleteUser(record, 'nobody')).rejects.toThrow('사용자가 없습니다');
 		// 아이디는 대소문자를 구분하지 않는다.
 		await deleteUser(record, 'leaver');
@@ -180,6 +189,30 @@ describe('관리자의 사용자 삭제', () => {
 		expect((await send('auth/login', { login: 'leaver', password: 'join-pass1' })).status).toBe(401);
 		expect((await send('query', read, stays)).body.rows).toEqual([['stayer']]);
 		await expect(deleteUser(record, 'leaver')).rejects.toThrow('사용자가 없습니다');
+		expect(await userCount(record)).toBe(2);
+	});
+
+	test('암호 DB의 요청은 예상 못 한 오류도 출력하지 않는다', async () => {
+		const { record } = await createVaultDatabase(account, 'silent', [], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'app', 'rw');
+		const printed = spyOn(console, 'error').mockImplementation(() => {});
+		const broken = spyOn(vaultRunner, 'call').mockImplementation(() => Promise.reject(new Error('비밀 값이 섞인 오류')));
+		try {
+			for (const path of ['auth/login', 'auth/signup']) {
+				const res = await call(path, dbKey, { database: 'silent', body: { login: 'owner', password: 'owner-pass1' } });
+				expect(res.status).toBe(500);
+				expect(JSON.stringify(res.body)).not.toContain('비밀');
+			}
+			expect(printed).not.toHaveBeenCalled();
+		} finally {
+			broken.mockRestore();
+			printed.mockRestore();
+		}
+	});
+
+	test('예상 못 한 오류는 내용을 버려 출력하는 곳까지 가지 않는다', async () => {
+		const failed = asAppError(() => Promise.reject(new Error('비밀 값이 섞인 오류')));
+		await expect(failed).rejects.toMatchObject({ status: 500, code: 'INTERNAL_ERROR', message: '서버에서 오류가 났습니다.' });
 	});
 });
 

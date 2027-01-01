@@ -8,7 +8,7 @@ import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
-import { changeTables, deleteUser, issueUserKey, revokeUserKey, userKeys, vaultTables } from '#lib/server/vault/admin.ts';
+import { changeTables, deleteUser, findUser, userCount, issueUserKey, revokeUserKey, userKeys, vaultTables } from '#lib/server/vault/admin.ts';
 
 import { changeSql, type Change } from '#lib/table-sql.js';
 
@@ -47,6 +47,7 @@ export const load = async ({ locals, params, url }) => {
 	return {
 		database: record,
 		vault,
+		userCount: vault ? await userCount(record) : 0,
 		tables: tables.map((t) => ({ name: t.name, type: t.type, sql: t.sql, columns: t.columns })),
 		selected: selected?.name ?? null,
 		page,
@@ -107,6 +108,17 @@ export const actions = {
 				return { userKeys: await revokeUserKey(record, text('login'), text('password'), text('id')) };
 			return { userKey: await issueUserKey(record, text('login'), text('password'), text('label'), text('permission') === 'rw') };
 		});
+	},
+	// 아이디는 주소가 아니라 본문으로 받는다. 주소는 리버스 프록시의 기록에 남는다.
+	findUser: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const login = String((await request.formData()).get('login') ?? '').trim();
+		const result = await attempt(async () => {
+			if (record.kind !== 'vault') throw new AppError(400, 'INVALID_REQUEST', '암호 DB에서만 쓸 수 있습니다.');
+			return { foundUser: await findUser(record, login) };
+		});
+		if ('data' in result) return fail(result.status, { userMessage: result.data.message });
+		return result;
 	},
 	deleteUser: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);

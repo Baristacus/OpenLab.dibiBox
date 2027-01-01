@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, SquareTerminal, Table2, Trash2, Undo2, Upload, UserX, Wrench } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, Search, SquareTerminal, Table2, Trash2, Undo2, Upload, UserX, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -83,7 +83,8 @@
 		['크기', formatSize(data.database.size_bytes), undefined],
 		['테이블', `${data.vault ? data.vault.length : data.tables.filter((t) => t.type === 'table').length}개`, undefined],
 		['마지막 사용', formatAgo(data.database.last_used_at), formatTime(data.database.last_used_at)],
-		['만든 날', formatAgo(data.database.created_at), formatTime(data.database.created_at)]
+		['만든 날', formatAgo(data.database.created_at), formatTime(data.database.created_at)],
+		...(data.vault ? [['사용자', `${data.userCount.toLocaleString('ko-KR')}명`, undefined] as const] : [])
 	] as const);
 	const current = $derived(data.tables.find((t) => t.name === data.selected));
 	const tile = 'flex size-11 shrink-0 items-center justify-center rounded-xl';
@@ -112,7 +113,7 @@
 					<span class="truncate text-xs text-muted-foreground">{data.account?.name}{data.vault ? ' · 암호 DB' : ''}</span>
 				</span>
 			</div>
-			<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
+			<dl class={['grid grow grid-cols-2 gap-4', data.vault ? 'sm:grid-cols-5' : 'sm:grid-cols-4']}>
 				{#each stats as [label, value, title] (label)}
 					<div class="border-l pl-3">
 						<dt class="text-xs text-muted-foreground">{label}</dt>
@@ -340,44 +341,56 @@
 				</section>
 			{/if}
 			{#if data.vault}
+				{const found = $derived(form && 'foundUser' in form && form.foundUser?.login === userLogin.trim() ? form.foundUser : null)}
 				<section class={['flex flex-col gap-4 md:col-span-2', card]}>
 					<div class="flex items-center gap-3">
 						<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><UserX class="size-5" /></span>
 						<h2 class="text-base font-bold">사용자 삭제</h2>
 					</div>
 					<p class="text-muted-foreground">
-						탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자를 지웁니다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력하세요.
+						탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자를 지웁니다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해 찾으세요.
 					</p>
-					<Input bind:value={userLogin} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="삭제할 아이디" aria-label="삭제할 아이디" />
-					<AlertDialog.Root bind:open={askingUser}>
-						<AlertDialog.Trigger class={buttonVariants({ variant: 'outline', size: 'lg', class: 'h-10 w-full' })} disabled={!userLogin.trim()}>
-							<UserX />사용자 삭제
-						</AlertDialog.Trigger>
-						<AlertDialog.Content>
-							<form
-								method="POST"
-								action="?/deleteUser"
-								{@attach enhance(withLoading(() => async ({ result, update }) => {
-									askingUser = false;
-									await update();
-									if (result.type === 'success') userLogin = '';
-								}))}
-								class="grid gap-4"
-							>
-								<AlertDialog.Header>
-									<AlertDialog.Title>{userLogin.trim()} 사용자를 삭제할까요?</AlertDialog.Title>
-									<AlertDialog.Description>
-										이 사용자의 데이터와 키가 모두 지워지며 되돌릴 수 없습니다. 전에 받은 백업에는 남아 있습니다.
-									</AlertDialog.Description>
-								</AlertDialog.Header>
-								<input type="hidden" name="login" value={userLogin} />
-								<AlertDialog.Footer>
-									<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
-									<Button type="submit" variant="destructive">삭제</Button>
-								</AlertDialog.Footer>
-							</form>
-						</AlertDialog.Content>
-					</AlertDialog.Root>
+					<form method="POST" action="?/findUser" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="flex gap-2">
+						<Input name="login" bind:value={userLogin} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="찾을 아이디" aria-label="찾을 아이디" class="h-10" />
+						<Button type="submit" size="lg" variant="outline" class="h-10 shrink-0" disabled={!userLogin.trim()}><Search />찾기</Button>
+					</form>
+					{#if form && 'userMessage' in form}<p class="text-destructive" role="alert">{form.userMessage}</p>{/if}
+									{#if found}
+						<dl class="grid grid-cols-1 gap-3 rounded-xl bg-muted p-4 sm:grid-cols-3">
+							<div><dt class="text-xs text-muted-foreground">아이디</dt><dd class="font-semibold break-all">{found.login}</dd></div>
+							<div><dt class="text-xs text-muted-foreground">가입한 때</dt><dd class="font-semibold">{formatTime(found.createdAt)}</dd></div>
+							<div><dt class="text-xs text-muted-foreground">데이터</dt><dd class="font-semibold tabular-nums">{found.rows.toLocaleString('ko-KR')}행</dd></div>
+						</dl>
+						<AlertDialog.Root bind:open={askingUser}>
+							<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', size: 'lg', class: 'h-10 w-full' })}>
+								<UserX />이 사용자 삭제
+							</AlertDialog.Trigger>
+							<AlertDialog.Content>
+								<form
+									method="POST"
+									action="?/deleteUser"
+									{@attach enhance(withLoading(() => async ({ result, update }) => {
+										askingUser = false;
+										await update();
+										if (result.type === 'success') userLogin = '';
+									}))}
+									class="grid gap-4"
+								>
+									<AlertDialog.Header>
+										<AlertDialog.Title>{found.login} 사용자를 삭제할까요?</AlertDialog.Title>
+										<AlertDialog.Description>
+											이 사용자의 데이터와 키가 모두 지워지며 되돌릴 수 없습니다. 전에 받은 백업에는 남아 있습니다.
+										</AlertDialog.Description>
+									</AlertDialog.Header>
+									<input type="hidden" name="login" value={found.login} />
+									<AlertDialog.Footer>
+										<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
+										<Button type="submit" variant="destructive">삭제</Button>
+									</AlertDialog.Footer>
+								</form>
+							</AlertDialog.Content>
+						</AlertDialog.Root>
+					{/if}
 				</section>
 			{/if}
 			<section class="flex flex-col gap-4 rounded-2xl border border-destructive/40 bg-destructive/5 p-5 md:col-span-2">

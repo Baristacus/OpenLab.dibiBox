@@ -281,6 +281,21 @@ export class Vault {
 		this.removeUser(this.confirm(token, password).userId);
 	}
 
+	userCount() {
+		return this.db.query<{ n: number }, []>('SELECT count(*) AS n FROM _users').get()!.n;
+	}
+
+	/** 삭제하기 전에 맞는 사람인지 확인할 정보. 내용은 열지 않고 행 수만 센다. */
+	userInfo(login: string) {
+		const user = this.findUser(login);
+		if (!user) return null;
+		let rows = 0;
+		for (const { id } of this.schema().tables)
+			rows += this.db.query<{ n: number }, [string]>(`SELECT count(*) AS n FROM t${id} WHERE user_id = ?`).get(user.id)!.n;
+		// 사용자 id는 UUIDv7이라 앞 48비트가 만든 시각이다.
+		return { createdAt: parseInt(user.id.replaceAll('-', '').slice(0, 12), 16), rows };
+	}
+
 	/** 관리자 삭제. 아이디를 정확히 알아야 한다. */
 	adminDelete(login: string) {
 		const user = this.findUser(login);

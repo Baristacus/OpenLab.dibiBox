@@ -45,6 +45,8 @@ export async function asAppError<T>(work: () => Promise<T>) {
 		return await work();
 	} catch (error) {
 		if (error instanceof VaultError) throw new AppError(STATUS[error.code] ?? 400, error.code, error.message);
-		throw error;
+		if (error instanceof AppError) throw error;
+		// 암호 DB는 로그를 남기지 않는다. 예상 못 한 오류도 내용을 버려, 출력하는 곳까지 가지 않게 한다.
+		throw new AppError(500, 'INTERNAL_ERROR', '서버에서 오류가 났습니다.');
 	}
 }

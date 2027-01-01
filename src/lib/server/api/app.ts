@@ -8,6 +8,7 @@ import { authenticateToken, isAccessToken } from '../oauth/index.ts';
 import { challenge } from '../oauth/http.ts';
 import { batch, exec, migrate, parseStatement, query, schema } from '../db/engine.ts';
 import { handleMcp, handleVaultMcp } from '../mcp/index.ts';
+import { findDatabase } from '../db/databases.ts';
 import { databaseSpec, SCALAR_OPTIONS } from './spec.ts';
 
 const errorBody = (status: number, code: string, message: string) =>
@@ -23,10 +24,11 @@ const VAULT_STATUS: Record<string, number> = {
 	SERVER_BUSY: 503
 };
 
-export function toErrorResponse(error: unknown) {
+/** quiet: 예상 못 한 오류도 출력하지 않는다. 암호 DB의 요청은 로그를 남기지 않는다. */
+export function toErrorResponse(error: unknown, quiet = false) {
 	if (error instanceof VaultError) return errorBody(VAULT_STATUS[error.code] ?? 400, error.code, error.message);
 	if (error instanceof AppError) return errorBody(error.status, error.code, error.message);
-	console.error(error);
+	if (!quiet) console.error(error);
 	return errorBody(500, 'INTERNAL_ERROR', '서버에서 오류가 났습니다.');
 }
 
@@ -90,10 +92,11 @@ const statementProperties = {
 };
 
 export const app = new Elysia({ prefix: '/api' })
-	.onError(({ error, code }) => {
+	.onError(({ error, code, params }) => {
 		if (code === 'NOT_FOUND') return errorBody(404, 'NOT_FOUND', '없는 주소입니다.');
 		if (code === 'PARSE') return errorBody(400, 'INVALID_JSON', '요청 본문이 올바른 JSON이 아닙니다.');
-		return toErrorResponse(error);
+		const { account, database } = (params ?? {}) as Partial<vault.Address>;
+		return toErrorResponse(error, !!account && !!database && findDatabase(account, database)?.kind === 'vault');
 	})
 	.use(
 		openapi({

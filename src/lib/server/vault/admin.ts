@@ -68,11 +68,21 @@ function asUser<T>(record: DbRecord, login: string, password: string, work: (pat
 	);
 }
 
+const noUser = () => new AppError(404, 'NOT_FOUND', '그 아이디의 사용자가 없습니다.');
+
+export const userCount = (record: DbRecord) => asAppError(() => vaultRunner.call(filePath(record), 'userCount'));
+
+export const findUser = (record: DbRecord, login: string) =>
+	asAppError(async () => {
+		const info = await vaultRunner.call(filePath(record), 'userInfo', login);
+		if (!info) throw noUser();
+		return { login, ...info };
+	});
+
 /** 사용자와 그 데이터를 지운다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해야 한다. */
 export const deleteUser = (record: DbRecord, login: string) =>
 	asAppError(async () => {
-		if (!(await vaultRunner.call(filePath(record), 'adminDelete', login)))
-			throw new AppError(404, 'NOT_FOUND', '그 아이디의 사용자가 없습니다.');
+		if (!(await vaultRunner.call(filePath(record), 'adminDelete', login))) throw noUser();
 	});
 
 export const issueUserKey = (record: DbRecord, login: string, password: string, label: string, write: boolean) =>
