@@ -149,7 +149,7 @@
 				<p>가입, 복구, 탈퇴, 사용자 키 주소는 저장소의 README와 <code>client</code> 폴더에 있습니다.</p>
 				<h3 class={sub}>알아 둘 점</h3>
 				<ul class={list}>
-					<li>관리 화면에는 데이터 조회와 SQL 실행이 없습니다. <code>/migrate</code>, OAuth 연결도 없습니다. 여러 변경을 함께 저장할 때는 <code>/batch</code>나 MCP의 <code>batch</code> 도구를 씁니다.</li>
+					<li>관리 화면에는 데이터 조회와 SQL 실행이 없습니다. <code>/migrate</code>, OAuth 연결도 없습니다. 여러 변경을 함께 저장할 때는 <code>/batch</code>나 MCP의 <code>batch</code> 도구를 씁니다. 탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자는 데이터베이스의 "백업과 삭제" 탭에서 아이디를 입력해 지웁니다.</li>
 					<li>테이블과 열의 이름, 행 수는 잠그지 않습니다.</li>
 					<li>서버의 프로그램을 고칠 수 있는 사람이 요청을 가로채는 것은 막지 못합니다. HTTPS를 쓰세요.</li>
 					<li>사용자 한 명당 10만 행까지를 권장합니다.</li>

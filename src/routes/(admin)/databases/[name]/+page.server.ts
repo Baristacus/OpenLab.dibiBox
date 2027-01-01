@@ -8,7 +8,7 @@ import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
-import { changeTables, issueUserKey, revokeUserKey, userKeys, vaultTables } from '#lib/server/vault/admin.ts';
+import { changeTables, deleteUser, issueUserKey, revokeUserKey, userKeys, vaultTables } from '#lib/server/vault/admin.ts';
 
 import { changeSql, type Change } from '#lib/table-sql.js';
 
@@ -106,6 +106,15 @@ export const actions = {
 			if (form.get('intent') === 'revoke')
 				return { userKeys: await revokeUserKey(record, text('login'), text('password'), text('id')) };
 			return { userKey: await issueUserKey(record, text('login'), text('password'), text('label'), text('permission') === 'rw') };
+		});
+	},
+	deleteUser: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const login = String((await request.formData()).get('login') ?? '').trim();
+		return attempt(async () => {
+			if (record.kind !== 'vault') throw new AppError(400, 'INVALID_REQUEST', '암호 DB에서만 쓸 수 있습니다.');
+			await deleteUser(record, login);
+			return { userDeleted: login };
 		});
 	},
 	// 관리 화면의 SQL 실행기: 읽기 문장은 읽기 전용으로, 나머지는 /exec와 같은 규칙으로 실행한다.

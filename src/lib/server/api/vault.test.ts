@@ -7,6 +7,7 @@ import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
 import { issueKey } from '../keys/index.ts';
 import { createBackup, restoreBackup } from '../backup.ts';
+import { deleteUser } from '../vault/admin.ts';
 import { readAuthorization } from '../oauth/authorize.ts';
 import { registerClient } from '../oauth/clients.ts';
 
@@ -153,6 +154,32 @@ describe('암호 DB HTTP API', () => {
 		const path = filePath(record);
 		await deleteDatabase('1', 'book');
 		for (const suffix of ['', '-wal', '-shm']) expect(await Bun.file(path + suffix).exists()).toBe(false);
+	});
+});
+
+describe('관리자의 사용자 삭제', () => {
+	test('아이디로 지우면 데이터와 키가 함께 지워지고 다른 사용자는 그대로다', async () => {
+		const { record } = await createVaultDatabase(account, 'people', [{ name: 'notes', columns: { body: 'TEXT' } }], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'app', 'rw');
+		const send = (path: string, body: unknown, user?: string) => call(path, dbKey, { database: 'people', user, body });
+		const join = async (login: string) => {
+			await send('auth/signup', { login, password: 'join-pass1' });
+			const token = (await send('auth/login', { login, password: 'join-pass1' })).body.token;
+			await send('exec', { sql: 'INSERT INTO notes (body) VALUES ($b)', params: { b: login } }, token);
+			return token;
+		};
+		const gone = await join('Leaver');
+		const stays = await join('stayer');
+
+		await expect(deleteUser(record, 'nobody')).rejects.toThrow('사용자가 없습니다');
+		// 아이디는 대소문자를 구분하지 않는다.
+		await deleteUser(record, 'leaver');
+
+		const read = { sql: 'SELECT body FROM notes' };
+		expect((await send('query', read, gone)).status).toBe(401);
+		expect((await send('auth/login', { login: 'leaver', password: 'join-pass1' })).status).toBe(401);
+		expect((await send('query', read, stays)).body.rows).toEqual([['stayer']]);
+		await expect(deleteUser(record, 'leaver')).rejects.toThrow('사용자가 없습니다');
 	});
 });
 
