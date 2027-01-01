@@ -1,10 +1,12 @@
 import { redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
+import { diskSpace } from '#lib/server/storage/local.ts';
 import { quotaInput } from '#lib/server/storage/quota.ts';
 import { connect, createBucket, disconnect, getConnection, listBuckets } from '#lib/server/storage/index.ts';
 
 export const load = async ({ locals }) => ({
 	connection: getConnection(locals.account!.id),
+	disk: diskSpace(),
 	...(await listBuckets(locals.account!.id))
 });
 

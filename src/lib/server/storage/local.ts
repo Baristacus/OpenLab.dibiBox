@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, statfsSync } from 'node:fs';
 import { mkdir, open, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dataDir, newId, systemDb } from '../db/system.ts';
@@ -165,6 +165,12 @@ export async function deleteBucket(accountId: string, id: string, confirm: strin
 
 export const getObject = (bucketId: string, key: string) =>
 	systemDb().query('SELECT * FROM local_objects WHERE bucket_id = $bucketId AND key = $key').get({ bucketId, key }) as LocalObject | null;
+
+/** 데이터 폴더가 있는 디스크의 남은 공간과 전체 크기 */
+export function diskSpace() {
+	const { bavail, blocks, bsize } = statfsSync(dataDir());
+	return { free: bavail * bsize, total: blocks * bsize };
+}
 
 /** 파일 하나를 올릴 수 있는 크기. 나눠 올려도 합친 크기에 적용한다. */
 export const maxUpload = () => (Number(process.env.DIBIBOX_MAX_UPLOAD_MB) || 50) * 1024 * 1024;

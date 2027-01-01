@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { AppError } from '#lib/server/errors.ts';
 import { checkGarage, listFiles, removeFile, uploadFile } from '#lib/server/storage/files.ts';
-import { maxUpload } from '#lib/server/storage/local.ts';
+import { diskSpace, maxUpload } from '#lib/server/storage/local.ts';
 import { quotaInput } from '#lib/server/storage/quota.ts';
 import { createKey, deleteBucket, getBucket, getConnection, removeKey, resolveBucket, setPublic, setQuotas } from '#lib/server/storage/index.ts';
 
@@ -26,7 +26,9 @@ export const load = async ({ locals, params, url }) => {
 			bucket,
 			publicBase: `${url.origin}/${locals.account!.name}/${bucket.name}/`,
 			stored,
-			maxUpload: maxUpload()
+			maxUpload: maxUpload(),
+			// Garage의 파일은 다른 서버에 있어 남은 공간을 알 수 없다.
+			disk: bucket.storage === 'local' ? diskSpace() : null
 		};
 	} catch (cause) {
 		if (cause instanceof AppError) error(cause.status, cause.message);

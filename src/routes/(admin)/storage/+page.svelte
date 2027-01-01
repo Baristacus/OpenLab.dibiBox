@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { usageLine } from '#lib/space.js';
 	import { ChevronRight, HardDrive, KeyRound, Plus, Unplug } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
@@ -10,7 +11,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { formatSize } from '#lib/format.js';
 
 	let { data, form } = $props();
 	let creating = $state(false);
@@ -48,11 +48,9 @@
 							<span>파일 {bucket.objects}개</span>
 							<span class="flex items-center gap-1.5"><KeyRound class="size-4" />키 {bucket.keys.length}개</span>
 						</div>
-						<div class="flex items-end justify-between gap-2 border-t pt-3">
-							<span class="text-lg font-semibold tabular-nums">{formatSize(bucket.bytes)}</span>
-							<span class="text-xs text-muted-foreground">
-								{bucket.quotas.maxSize ? `제한 ${formatSize(bucket.quotas.maxSize)}` : '용량 제한 없음'}
-							</span>
+						<div class="border-t pt-3">
+							{const usage = $derived(usageLine(bucket.bytes, bucket.quotas.maxSize, bucket.storage === 'local' ? data.disk : null))}
+							<span class={['text-xs tabular-nums', usage.high ? 'font-semibold text-destructive' : 'text-muted-foreground']}>{usage.text}</span>
 						</div>
 					</a>
 				</li>

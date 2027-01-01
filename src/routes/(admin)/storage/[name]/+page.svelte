@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { usageLine } from '#lib/space.js';
 	import { Check, CircleCheck, CircleX, Copy, FileUp, Gauge, Globe, HardDrive, KeyRound, Plus, Stethoscope, Trash2, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
@@ -62,10 +63,10 @@
 		setTimeout(() => (copied = ''), 1500);
 	}
 
+	const usage = $derived(usageLine(bucket.bytes, bucket.quotas.maxSize, data.disk));
 	const stats = $derived([
-		['크기', formatSize(bucket.bytes)],
+		['용량', usage.text],
 		['파일', `${bucket.objects}개`],
-		['용량 제한', bucket.quotas.maxSize ? formatSize(bucket.quotas.maxSize) : '없음'],
 		['만든 날', formatTime(Date.parse(bucket.created))]
 	]);
 	const card = 'rounded-2xl border bg-card p-5 shadow-xs';
@@ -87,9 +88,9 @@
 		</div>
 		<dl class="grid grow grid-cols-2 gap-4 sm:grid-cols-4">
 			{#each stats as [label, value] (label)}
-				<div class="border-l pl-3">
+				<div class={['border-l pl-3', label === '용량' && 'col-span-2']}>
 					<dt class="text-xs text-muted-foreground">{label}</dt>
-					<dd class="font-semibold tabular-nums">{value}</dd>
+					<dd class={['font-semibold tabular-nums', label === '용량' && usage.high && 'text-destructive']}>{value}</dd>
 				</div>
 			{/each}
 		</dl>
