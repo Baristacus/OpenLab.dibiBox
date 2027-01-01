@@ -28,7 +28,7 @@
 					>
 						<div class="flex items-center gap-3">
 							<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10">
-								<Database class="size-5" />
+								{#if database.kind === 'vault'}<Lock class="size-5" />{:else}<Database class="size-5" />{/if}
 							</span>
 							<span class="flex min-w-0 flex-col">
 								<span class="truncate text-base font-bold" title={database.name}>{database.name}</span>

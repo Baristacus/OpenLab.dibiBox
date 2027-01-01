@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Play, Plus, SquareTerminal, Table2, Trash2, Undo2, Upload, Wrench } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, SquareTerminal, Table2, Trash2, Undo2, Upload, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -98,7 +98,7 @@
 		<div class="flex flex-wrap items-center gap-x-8 gap-y-4">
 			<div class="flex min-w-0 items-center gap-3">
 				<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}>
-					<Database class="size-5" />
+					{#if data.vault}<Lock class="size-5" />{:else}<Database class="size-5" />{/if}
 				</span>
 				<span class="flex min-w-0 flex-col">
 					<span class="truncate text-lg font-bold">{data.database.name}</span>

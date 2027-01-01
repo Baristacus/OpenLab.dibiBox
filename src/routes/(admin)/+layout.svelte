@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { LogOut, Plus } from '@lucide/svelte';
+	import { Lock, LogOut, Plus } from '@lucide/svelte';
 	import { navigating, page } from '$app/state';
 	import NavigationProgress from '#lib/components/common/navigation-progress.svelte';
 	import Logo from '#lib/components/logo.svelte';
@@ -70,8 +70,8 @@
 							{@render item(link)}
 							{const children = $derived(
 								link.href === '/databases'
-									? data.databaseNames.map((name) => ({ href: `/databases/${name}`, name, local: false }))
-									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.ref}`, name: bucket.name, local: bucket.local }))
+									? data.databaseNames.map((name) => ({ href: `/databases/${name}`, name, local: false, vault: data.vaultNames.includes(name) }))
+									: data.buckets.map((bucket) => ({ href: `/storage/${bucket.ref}`, name: bucket.name, local: bucket.local, vault: false }))
 							)}
 							{#if children.length}
 								<Sidebar.MenuSub class="mr-0 ml-5.5 gap-1">
@@ -90,6 +90,10 @@
 														<span class="truncate">{entry.name}</span>
 														{#if entry.local}
 															<span class="ml-auto shrink-0 rounded-full bg-brand-orange px-1.5 text-[10px] leading-4 font-semibold text-brand-navy">dibiBox</span>
+														{/if}
+														{#if entry.vault}
+															<Lock class="ml-auto size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+															<span class="sr-only">암호 DB</span>
 														{/if}
 													</a>
 												{/snippet}
