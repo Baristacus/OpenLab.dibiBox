@@ -8,6 +8,7 @@
 	import SecretField from '#lib/components/secret-field.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
+	import RefreshButton from '#lib/components/common/refresh-button.svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -113,11 +114,14 @@
 
 	{#key id}
 	<Tabs.Root bind:value={tab} class="gap-4">
-		<Tabs.List>
-			<Tabs.Trigger value="files" class="px-2 sm:px-3"><FileUp class="hidden sm:block" />파일</Tabs.Trigger>
-			<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />S3 키</Tabs.Trigger>
-			<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />설정과 삭제</Tabs.Trigger>
-		</Tabs.List>
+		<div class="flex items-center justify-between gap-2">
+			<Tabs.List>
+				<Tabs.Trigger value="files" class="px-2 sm:px-3"><FileUp class="hidden sm:block" />파일</Tabs.Trigger>
+				<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />S3 키</Tabs.Trigger>
+				<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />설정과 삭제</Tabs.Trigger>
+			</Tabs.List>
+			{#if tab === 'files'}<RefreshButton />{/if}
+		</div>
 
 		<Tabs.Content value="files">
 			<FilesPanel {bucket} stored={data.stored} publicBase={data.publicBase} maxUpload={data.maxUpload} {form} />

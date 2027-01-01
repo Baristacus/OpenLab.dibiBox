@@ -8,6 +8,7 @@
 	import FileUpload, { type UploadItem } from '#lib/components/common/file-upload.svelte';
 	import PageBody from '#lib/components/common/page-body.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
+	import RefreshButton from '#lib/components/common/refresh-button.svelte';
 	import ResultTable from '#lib/components/result-table.svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
@@ -129,12 +130,15 @@
 
 	{#key name}
 	<Tabs.Root bind:value={tab} class="gap-4">
-		<Tabs.List>
-			<Tabs.Trigger value="data" class="px-2 sm:px-3"><Table2 class="hidden sm:block" />테이블</Tabs.Trigger>
-			<Tabs.Trigger value="sql" class="px-2 sm:px-3"><SquareTerminal class="hidden sm:block" />SQL 실행</Tabs.Trigger>
-			<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />API 키</Tabs.Trigger>
-			<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />백업과 삭제</Tabs.Trigger>
-		</Tabs.List>
+		<div class="flex items-center justify-between gap-2">
+			<Tabs.List>
+				<Tabs.Trigger value="data" class="px-2 sm:px-3"><Table2 class="hidden sm:block" />테이블</Tabs.Trigger>
+				<Tabs.Trigger value="sql" class="px-2 sm:px-3"><SquareTerminal class="hidden sm:block" />SQL 실행</Tabs.Trigger>
+				<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />API 키</Tabs.Trigger>
+				<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />백업과 삭제</Tabs.Trigger>
+			</Tabs.List>
+			{#if tab === 'data'}<RefreshButton />{/if}
+		</div>
 
 		<Tabs.Content value="data">
 			{#if data.selected && data.view}
