@@ -37,13 +37,13 @@
 	});
 </script>
 
-<section class="flex flex-col gap-4 md:col-span-2 rounded-2xl border bg-card p-5 shadow-xs">
+<section class="flex flex-col gap-4 xl:col-span-3 rounded-2xl border bg-card p-5 shadow-xs">
 	<div class="flex items-center gap-3">
 		<span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-navy text-white ring-1 ring-white/10"><KeyRound class="size-5" /></span>
 		<h2 class="text-base font-bold">마스터 비밀번호</h2>
 	</div>
 	<p class="text-muted-foreground">복구 키로 마스터 계정의 비밀번호를 새로 정합니다. 데이터와 MCP용 키는 그대로입니다.</p>
-	<Button size="lg" variant="outline" class="h-10 w-full" onclick={show}>비밀번호 변경</Button>
+	<Button size="lg" variant="outline" class="mt-auto h-10 w-full" onclick={show}>비밀번호 변경</Button>
 </section>
 
 <Dialog.Root bind:open>
