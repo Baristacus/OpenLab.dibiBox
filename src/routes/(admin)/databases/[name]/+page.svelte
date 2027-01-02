@@ -311,7 +311,7 @@
 				</form>
 			</section>
 			{#if data.migratedAt}
-				<section class={['flex flex-col gap-4 md:col-span-2', data.vault && 'xl:col-span-6', card]}>
+				<section class={['flex flex-col gap-4 md:col-span-2', data.vault && 'md:order-last xl:col-span-6', card]}>
 					<div class="flex items-center gap-3">
 						<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><Undo2 class="size-5" /></span>
 						<h2 class="text-base font-bold">마이그레이션 되돌리기</h2>
