@@ -355,6 +355,8 @@ describe('API로 구조 더하기', () => {
 			expect((await apply(tables)).body.error?.code).toBe(code);
 		}
 
+		expect((await apply({ items: { columns: { name: 'TEXT' } } })).status).toBe(409);
+
 		// 관리 화면에서 지운 것은 옛 파일로도 다시 만들지 않는다.
 		await changeTables(record, JSON.stringify({ op: 'dropTable', table: 'items' }));
 		expect((await apply(v1)).body).toMatchObject({ applied: false, skipped: ['items'] });
