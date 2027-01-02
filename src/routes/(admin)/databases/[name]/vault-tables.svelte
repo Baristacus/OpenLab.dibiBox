@@ -55,7 +55,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-card p-4 shadow-xs">
 		<div class="flex min-w-0 flex-col gap-0.5">
 			<strong>API로 구조 추가 {apiAllowed ? '허용 중' : '꺼짐'}</strong>
-			<span class="text-xs text-muted-foreground">켜면 읽기 및 쓰기 API 키로 테이블과 열을 더할 수 있습니다. 삭제와 이름 변경은 이 화면에서만 합니다.</span>
+			<span class="text-xs text-muted-foreground">켜면 읽기 및 쓰기 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 이 화면에서만 합니다.</span>
 		</div>
 		<form method="POST" action="?/structureApi" {@attach enhance(withLoading())}>
 			<input type="hidden" name="allowed" value={apiAllowed ? '0' : '1'} />

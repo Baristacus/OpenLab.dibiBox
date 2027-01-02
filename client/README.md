@@ -42,7 +42,10 @@ const db = site.as(token);
 await db.exec('INSERT INTO memos (body) VALUES ($body)', { body: '첫 메모' });
 await db.all('SELECT * FROM memos');
 
-const { key } = await db.auth.createKey(password, { label: 'AI', write: false }); // MCP용 키
+await db.auth.changePassword(password, newPassword); // 지금 로그인만 남습니다.
+await db.auth.changeLogin(newPassword, 'gildong@example.com'); // 마스터 계정은 바꿀 수 없습니다.
+
+const { key } = await db.auth.createKey(newPassword, { label: 'AI', write: false }); // MCP용 키
 await db.auth.keys();
 await db.auth.logout();
 ```
