@@ -25,6 +25,7 @@
 		keys,
 		grants,
 		vault = false,
+		show = 'all',
 		form,
 		children
 	}: {
@@ -35,9 +36,11 @@
 		grants: Grant[];
 		/** 암호 DB면 OAuth 연결은 보이지 않는다. */
 		vault?: boolean;
+		/** 암호 DB는 키가 서로 달라 'keys'(API 키)와 'mcp'(MCP 연결) 탭에 나눠 보인다. */
+		show?: 'all' | 'keys' | 'mcp';
 		/** 키 액션의 결과. 새 키 원문이나 오류 안내가 담긴다. */
 		form: { key?: string; message?: string } | null;
-		/** MCP 연결 안내와 API 키 사이에 넣는 내용. */
+		/** MCP 연결 안내 아래에 넣는 내용. */
 		children?: Snippet;
 	} = $props();
 	let copied = $state(false);
@@ -75,7 +78,9 @@
 	};
 </script>
 
-{#if vault}
+{#if show === 'keys'}
+<!-- MCP 연결은 다른 탭에 있다. -->
+{:else if vault}
 <section class={[panel, 'flex shrink-0 flex-col gap-3']}>
 	<h2 class="text-base font-bold">MCP 연결</h2>
 	<div class="flex items-center gap-2 rounded-lg bg-muted py-2 pr-2 pl-3">
@@ -92,7 +97,7 @@
 		</Button>
 	</div>
 	<p class="text-xs text-muted-foreground">
-		아래에서 발급한 <strong>MCP용 키</strong>를 <code>DIBIBOX_KEY</code> 환경 변수에 넣고 실행합니다. 아래의 API 키로는 MCP에 연결할 수 없습니다.
+		아래에서 발급한 <strong>MCP용 키</strong>를 <code>DIBIBOX_KEY</code> 환경 변수에 넣고 실행합니다. API 키 탭의 키로는 MCP에 연결할 수 없습니다.
 		조회한 내용은 연결한 AI 서비스로 전달됩니다.
 	</p>
 </section>
@@ -142,6 +147,7 @@
 
 {@render children?.()}
 
+{#if show !== 'mcp'}
 <section class="flex shrink-0 flex-col gap-3">
 	<div class="flex items-center justify-between gap-2">
 		<div class="flex items-baseline gap-2">
@@ -252,6 +258,7 @@
 		</details>
 	{/if}
 </section>
+{/if}
 
 {#if !vault}
 <section class="flex shrink-0 flex-col gap-3">

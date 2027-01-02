@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, Search, SquareTerminal, Table2, Trash2, Undo2, Upload, Wrench } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, Search, SquareTerminal, Table2, Trash2, Undo2, Upload, Wrench, Plug } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -144,6 +144,9 @@
 					<Tabs.Trigger value="sql" class="px-2 sm:px-3"><SquareTerminal class="hidden sm:block" />SQL 실행</Tabs.Trigger>
 				{/if}
 				<Tabs.Trigger value="keys" class="px-2 sm:px-3"><KeyRound class="hidden sm:block" />API 키</Tabs.Trigger>
+				{#if data.vault}
+					<Tabs.Trigger value="mcp" class="px-2 sm:px-3"><Plug class="hidden sm:block" />MCP 연결</Tabs.Trigger>
+				{/if}
 				<Tabs.Trigger value="manage" class="px-2 sm:px-3"><Wrench class="hidden sm:block" />백업과 삭제</Tabs.Trigger>
 			</Tabs.List>
 			{#if tab === 'data'}<RefreshButton />{/if}
@@ -262,10 +265,16 @@
 		{/if}
 
 		<Tabs.Content value="keys" class="flex flex-col gap-6">
-			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault={!!data.vault} {form}>
-				{#if data.vault}{#key name}<UserKeys database={name} />{/key}{/if}
-			</KeysPanel>
+			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault={!!data.vault} show={data.vault ? 'keys' : 'all'} {form} />
 		</Tabs.Content>
+
+		{#if data.vault}
+			<Tabs.Content value="mcp" class="flex flex-col gap-6">
+				<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault show="mcp" {form}>
+					{#key name}<UserKeys database={name} />{/key}
+				</KeysPanel>
+			</Tabs.Content>
+		{/if}
 
 		<Tabs.Content value="manage" class={['grid grid-cols-1 gap-4 md:grid-cols-2', data.vault && 'xl:grid-cols-6']}>
 			<!-- 암호 DB는 넓은 화면에서 계정 카드 두 개를 첫 줄에, 백업, 복원, 삭제를 둘째 줄에 놓는다. -->
