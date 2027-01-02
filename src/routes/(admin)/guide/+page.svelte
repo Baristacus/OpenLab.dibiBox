@@ -171,7 +171,7 @@
 					<li>한 번만 보여 주는 <strong>복구 키</strong>를 옮겨 적습니다.</li>
 					<li><strong>테이블</strong> 탭에서 테이블과 열을 만듭니다. <code>id</code>와 <code>user_id</code>는 자동으로 들어갑니다.</li>
 				</ol>
-				<p><strong>API로 구조 추가 허용</strong>을 켜면 서비스가 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 이 화면에서만 합니다. 형식은 저장소의 README에 있습니다.</p>
+				<p><strong>API로 구조 추가 허용</strong>을 켜면 서비스가 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 이 화면에서만 합니다. 형식은 저장소의 <code>docs/vault.md</code>에 있습니다.</p>
 				<p><strong>비밀번호와 복구 키를 모두 잃으면 그 데이터는 누구도 열 수 없습니다.</strong></p>
 				<p>마스터 계정의 비밀번호는 데이터베이스의 "백업과 삭제" 탭에서 마스터 아이디와 복구 키로 새로 정합니다.</p>
 				<h3 class={sub}>AI 도구 연결하기</h3>
@@ -184,7 +184,7 @@
 				<p>서비스의 서버가 API 키로 로그인 요청을 보내고, 받은 접속 열쇠를 <code>x-dibibox-user</code> 헤더에 담아 요청합니다.</p>
 				{@render code(`curl ${origin}/api/${account}/암호DB이름/auth/login \\\n  -H "Authorization: Bearer $DIBIBOX_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"login": "아이디", "password": "비밀번호"}'`, '로그인 명령')}
 				<p>사용자는 서비스를 통해 현재 비밀번호를 확인하고 비밀번호와 아이디를 바꿀 수 있습니다. 이메일을 아이디로 쓸 수 있고, 마스터 계정의 아이디는 바꿀 수 없습니다.</p>
-				<p>가입, 복구, 비밀번호와 아이디 변경, 탈퇴, MCP용 키 주소는 저장소의 README와 <code>client</code> 폴더에 있습니다.</p>
+				<p>가입, 복구, 비밀번호와 아이디 변경, 탈퇴, MCP용 키 주소는 저장소의 <code>docs/vault.md</code>와 <code>client</code> 폴더에 있습니다.</p>
 				<h3 class={sub}>파일을 사용자마다 잠그려면</h3>
 				<p>암호 DB는 파일을 보관하지 않습니다. 서비스에서 파일마다 무작위 열쇠를 만들어 파일을 암호화한 뒤 파일 저장소에 올리고, 그 열쇠와 원래 파일 이름을 암호 DB에 저장합니다. 암호화와 복호화는 <code>client</code> 폴더의 <code>files.ts</code>를 복사해 쓸 수 있습니다.</p>
 				<h3 class={sub}>알아 둘 점</h3>
