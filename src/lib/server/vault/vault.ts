@@ -453,7 +453,7 @@ export class Vault {
 	applyStructure(tables: unknown, dryRun: boolean, keep: string) {
 		const prepare = () => {
 			if (this.meta('api_structure') !== '1')
-				throw new VaultError('STRUCTURE_DISABLED', '관리 화면에서 "API로 구조 추가 허용"을 켜야 합니다.');
+				throw new VaultError('STRUCTURE_DISABLED', '관리 화면의 "API 키" 탭에서 "API로 구조 추가 허용"을 켜야 합니다.');
 			return plan(this.schema(), tables, this.removedNames());
 		};
 		const first = prepare();

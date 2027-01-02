@@ -171,13 +171,13 @@
 					<li>한 번만 보여 주는 <strong>복구 키</strong>를 옮겨 적습니다.</li>
 					<li><strong>테이블</strong> 탭에서 테이블과 열을 만듭니다. <code>id</code>와 <code>user_id</code>는 자동으로 들어갑니다.</li>
 				</ol>
-				<p><strong>API로 구조 추가 허용</strong>을 켜면 서비스가 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 이 화면에서만 합니다. 형식은 저장소의 <code>docs/vault.md</code>에 있습니다.</p>
+				<p><strong>API 키</strong> 탭에서 <strong>API로 구조 추가 허용</strong>을 켜면 서비스가 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 <strong>테이블</strong> 탭에서만 합니다. 형식은 저장소의 <code>docs/vault.md</code>에 있습니다.</p>
 				<p><strong>비밀번호와 복구 키를 모두 잃으면 그 데이터는 누구도 열 수 없습니다.</strong></p>
 				<p>마스터 계정의 비밀번호는 데이터베이스의 "백업과 삭제" 탭에서 마스터 아이디와 복구 키로 새로 정합니다.</p>
 				<h3 class={sub}>AI 도구 연결하기</h3>
 				<ol class={steps}>
-					<li><strong>API 키</strong> 탭의 <strong>MCP용 키</strong>에서 <strong>인증</strong>을 눌러 마스터 아이디와 비밀번호를 넣은 뒤 <strong>키 발급</strong>을 누릅니다.</li>
-					<li>같은 탭의 <strong>MCP 연결</strong> 명령으로 연결합니다. 그 사용자의 데이터만 보입니다.</li>
+					<li><strong>MCP 연결</strong> 탭의 <strong>MCP용 키</strong>에서 <strong>인증</strong>을 눌러 마스터 아이디와 비밀번호를 넣은 뒤 <strong>키 발급</strong>을 누릅니다.</li>
+					<li>같은 탭의 연결 명령으로 연결합니다. 그 사용자의 데이터만 보입니다.</li>
 				</ol>
 				<p>조회한 내용은 연결한 AI 서비스로 전달됩니다.</p>
 				<h3 class={sub}>내 서비스에서 쓰기</h3>

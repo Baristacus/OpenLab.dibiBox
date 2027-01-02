@@ -11,7 +11,7 @@
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { notify } from '#lib/toast.svelte.js';
 
-	let { tables, apiAllowed }: { tables: { name: string; columns: { name: string; definition: string }[] }[]; apiAllowed: boolean } = $props();
+	let { tables }: { tables: { name: string; columns: { name: string; definition: string }[] }[] } = $props();
 	const uid = $props.id();
 
 	const TYPES = [
@@ -51,17 +51,6 @@
 			<code>user_id</code>가 자동으로 들어갑니다. 이름은 영문으로 시작하고 영문, 숫자, 밑줄(_)을 씁니다.
 		</span>
 	</p>
-
-	<div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-card p-4 shadow-xs">
-		<div class="flex min-w-0 flex-col gap-0.5">
-			<strong>API로 구조 추가 {apiAllowed ? '허용 중' : '꺼짐'}</strong>
-			<span class="text-xs text-muted-foreground">켜면 읽기 및 쓰기 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 이 화면에서만 합니다.</span>
-		</div>
-		<form method="POST" action="?/structureApi" {@attach enhance(withLoading())}>
-			<input type="hidden" name="allowed" value={apiAllowed ? '0' : '1'} />
-			<Button type="submit" size="sm" variant="outline">{apiAllowed ? '끄기' : '허용'}</Button>
-		</form>
-	</div>
 
 	{#each tables as table (table.name)}
 		<article class="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-xs">

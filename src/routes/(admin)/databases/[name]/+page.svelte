@@ -154,7 +154,7 @@
 
 		<Tabs.Content value="data">
 			{#if data.vault}
-				<VaultTables tables={data.vault} apiAllowed={data.structureAllowed} />
+				<VaultTables tables={data.vault} />
 			{:else if data.selected && data.view}
 				<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
 					<nav aria-label="테이블" class="flex gap-1 overflow-x-auto rounded-2xl border bg-card p-2 shadow-xs lg:flex-col">
@@ -265,6 +265,19 @@
 		{/if}
 
 		<Tabs.Content value="keys" class="flex flex-col gap-6">
+			{#if data.vault}
+				<!-- 구조를 더하는 것은 API 키를 쓰는 앱 서버라서 키 옆에 둔다. DB 전체의 설정이라 키 발급 창에는 넣지 않는다. -->
+				<div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-card p-4 shadow-xs">
+					<div class="flex min-w-0 flex-col gap-0.5">
+						<strong>API로 구조 추가 {data.structureAllowed ? '허용 중' : '꺼짐'}</strong>
+						<span class="text-xs text-muted-foreground">켜면 읽기 및 쓰기 API 키로 테이블과 열을 더할 수 있습니다. 테이블 삭제는 "테이블" 탭에서만 합니다.</span>
+					</div>
+					<form method="POST" action="?/structureApi" {@attach enhance(withLoading())}>
+						<input type="hidden" name="allowed" value={data.structureAllowed ? '0' : '1'} />
+						<Button type="submit" size="sm" variant="outline">{data.structureAllowed ? '끄기' : '허용'}</Button>
+					</form>
+				</div>
+			{/if}
 			<KeysPanel database={name} account={data.account?.name ?? ''} keys={data.keys} grants={data.grants} vault={!!data.vault} show={data.vault ? 'keys' : 'all'} {form} />
 		</Tabs.Content>
 
