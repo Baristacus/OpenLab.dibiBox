@@ -133,7 +133,7 @@
 				<h3 class={sub}>키 구분</h3>
 				<ul class={list}>
 					<li><strong>MCP용 키</strong>: Claude에 연결할 때 사용합니다.</li>
-					<li><strong>API 키</strong>: 회원가입을 받는 서비스를 만들거나 비밀 파일 저장소를 이용할 때 사용합니다.</li>
+					<li><strong>API 키</strong>: 회원가입을 받는 서비스를 만들 때 사용합니다.</li>
 				</ul>
 				<h3 class={sub}>만들기</h3>
 				<ol class={steps}>
@@ -152,6 +152,8 @@
 				<p>서비스의 서버가 API 키로 로그인 요청을 보내고, 받은 접속 열쇠를 <code>x-dibibox-user</code> 헤더에 담아 요청합니다.</p>
 				{@render code(`curl ${origin}/api/${account}/암호DB이름/auth/login \\\n  -H "Authorization: Bearer $DIBIBOX_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"login": "아이디", "password": "비밀번호"}'`, '로그인 명령')}
 				<p>가입, 복구, 탈퇴, MCP용 키 주소는 저장소의 README와 <code>client</code> 폴더에 있습니다.</p>
+				<h3 class={sub}>파일을 사용자마다 잠그려면</h3>
+				<p>암호 DB는 파일을 보관하지 않습니다. 서비스에서 파일마다 무작위 열쇠를 만들어 파일을 암호화한 뒤 파일 저장소에 올리고, 그 열쇠와 원래 파일 이름을 암호 DB에 저장합니다.</p>
 				<h3 class={sub}>알아 둘 점</h3>
 				<ul class={list}>
 					<li>관리 화면에는 데이터 조회와 SQL 실행이 없습니다. <code>/migrate</code>, OAuth 연결도 없습니다. 여러 변경을 함께 저장할 때는 <code>/batch</code>나 MCP의 <code>batch</code> 도구를 씁니다. 탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자는 데이터베이스의 "백업과 삭제" 탭에서 아이디로 찾아 확인한 뒤 지웁니다. 데이터베이스를 만들 때의 마스터 계정은 지울 수 없습니다.</li>

@@ -175,7 +175,7 @@
 			</Dialog.Content>
 		</Dialog.Root>
 	</div>
-	{#if vault}<p class="text-xs text-muted-foreground">회원가입을 받는 서비스를 만들거나 비밀 파일 저장소를 이용할 때 사용합니다.</p>{/if}
+	{#if vault}<p class="text-xs text-muted-foreground">회원가입을 받는 서비스를 만들 때 사용합니다.</p>{/if}
 
 	{#if form && 'key' in form && form.key}
 		<Card.Root class="shrink-0 border-brand-orange">
