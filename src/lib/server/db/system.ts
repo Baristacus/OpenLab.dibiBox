@@ -209,6 +209,14 @@ export function systemDb(): Database {
 		})();
 	}
 	db.run('PRAGMA foreign_keys = ON');
+	// 전에 만든 데이터베이스 파일의 권한도 좁힌다.
+	for (const { file_path } of db.query('SELECT file_path FROM databases').all() as { file_path: string }[])
+		for (const suffix of ['', '-wal', '-shm'])
+			try {
+				chmodSync(join(dir, file_path + suffix), 0o600);
+			} catch {
+				// 없는 파일은 지나간다.
+			}
 	cached = { dir, db };
 	return db;
 }

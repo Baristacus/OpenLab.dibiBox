@@ -113,6 +113,17 @@ export class Vault {
 					// 같은 때에 연 다른 실행기가 먼저 넣었다.
 					if (!String(error).includes('duplicate column')) throw error;
 				}
+		// 지운 자리를 0으로 덮는다. 탈퇴한 사람의 암호문과 잠긴 열쇠가 파일에 남지 않게 한다.
+		db.run('PRAGMA secure_delete = ON');
+		// 이 설정 전에 지운 내용이 남은 파일은 한 번 새로 써서 비운다.
+		if (!this.meta('scrubbed'))
+			try {
+				db.run('VACUUM');
+				db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+				this.setMeta('scrubbed', '1');
+			} catch {
+				// 다른 실행기가 쓰는 중이면 다음에 열 때 한다.
+			}
 	}
 
 	/** 암호 DB를 새로 만든다. 구조는 개발자가 정하며 사용자 SQL로는 바꿀 수 없다. */
@@ -775,12 +786,32 @@ export class Vault {
 
 	private removeUser(userId: string) {
 		if (this.isMaster(userId)) throw new VaultError('MASTER_ACCOUNT', '마스터 계정은 지울 수 없습니다. 데이터베이스를 삭제하면 함께 지워집니다.');
+		this.purge(userId);
+		// 되돌리기용 사본에서도 지운다. 지우지 못하는 사본은 남기지 않는다.
+		for (const suffix of ['.before-migrate', '.before-restore']) {
+			const path = this.db.filename + suffix;
+			if (!existsSync(path)) continue;
+			let copy: Vault | undefined;
+			try {
+				copy = Vault.open(path, this.now);
+				copy.purge(userId);
+				copy.close();
+			} catch {
+				copy?.close();
+				rmSync(path, { force: true });
+			}
+		}
+	}
+
+	private purge(userId: string) {
 		this.db.transaction(() => {
 			for (const { id } of this.schema().tables) this.db.query(`DELETE FROM t${id} WHERE user_id = ?`).run(userId);
 			this.db.query('DELETE FROM _api_keys WHERE user_id = ?').run(userId);
 			this.db.query('DELETE FROM _sessions WHERE user_id = ?').run(userId);
 			this.db.query('DELETE FROM _users WHERE id = ?').run(userId);
 		}).immediate();
+		// WAL에 남은 지우기 전 내용을 본 파일에 반영하고 비운다.
+		this.db.run('PRAGMA wal_checkpoint(TRUNCATE)');
 	}
 }
 

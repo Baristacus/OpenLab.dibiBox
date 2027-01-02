@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { AppError } from '../errors.ts';
 import { assertName } from './names.ts';
@@ -101,6 +101,8 @@ export function findDatabase(account: string, database: string) {
 export function createDatabase(account: { id: string; name: string }, name: string): DbRecord {
 	const { relative, path } = reserve(account, name);
 	const db = new Database(path, { create: true });
+	// 서버의 다른 사용자가 읽지 못하게 한다. 보조 파일은 이 파일의 권한을 따르므로 WAL을 켜기 전에 정한다.
+	chmodSync(path, 0o600);
 	db.run('PRAGMA journal_mode = WAL');
 	db.close();
 	return register(account.id, name, relative, 'normal');

@@ -534,3 +534,32 @@ describe('접속 열쇠와 사용자 키', () => {
 		expect(() => count({ token: next })).toThrow();
 	});
 });
+
+describe('지운 데이터', () => {
+	test('탈퇴한 사람의 암호문과 잠긴 열쇠는 파일과 되돌리기 사본에 남지 않는다', () => {
+		const folder = mkdtempSync(join(tmpdir(), 'vault-purge-'));
+		const file = join(folder, 'purge.db');
+		const own = Vault.create(file, [{ name: 'notes', columns: { body: 'TEXT' } }]);
+		own.signup('owner', 'owner-pass1');
+		own.signup('leaver', 'leaver-pass1');
+		const key: Auth = { apiKey: issue(own, 'leaver', 'leaver-pass1') };
+		for (let i = 0; i < 50; i++) own.run(key, `INSERT INTO notes (body) VALUES ('${'x'.repeat(500)}')`);
+		const token = own.login('leaver', 'leaver-pass1').token;
+
+		const db = new Database(file);
+		const row = db.query('SELECT u.password_wrap AS wrap, n.c2 AS cell FROM t1 n JOIN _users u ON u.id = n.user_id LIMIT 1').get() as Record<string, string>;
+		db.run('VACUUM INTO ?', [`${file}.before-migrate`]);
+		db.close();
+		const left = () =>
+			readdirSync(folder).some((name) => {
+				const text = readFileSync(join(folder, name)).toString('latin1');
+				return text.includes(row.wrap) || text.includes(row.cell);
+			});
+		expect(left()).toBe(true);
+
+		own.withdraw(token, 'leaver-pass1');
+		expect(left()).toBe(false);
+		own.close();
+		rmSync(folder, { recursive: true, force: true });
+	});
+});
