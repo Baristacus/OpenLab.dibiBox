@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, Search, SquareTerminal, Table2, Trash2, Undo2, Upload, UserX, Wrench } from '@lucide/svelte';
+	import { BookOpenText, Check, Copy, Database, Download, ExternalLink, Eye, KeyRound, Lock, Play, Plus, Search, SquareTerminal, Table2, Trash2, Undo2, Upload, Wrench } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -22,6 +22,7 @@
 	import MasterPassword from './master-password.svelte';
 	import StructurePanel from './structure-panel.svelte';
 	import TableDialog from './table-dialog.svelte';
+	import UserDelete from './user-delete.svelte';
 	import UserKeys from './user-keys.svelte';
 	import VaultTables from './vault-tables.svelte';
 
@@ -41,13 +42,6 @@
 		void name;
 		return '';
 	});
-	/** 지우려는 암호 DB 사용자의 아이디 */
-	let userLogin = $derived.by(() => {
-		void name;
-		return '';
-	});
-	/** 사용자 삭제를 확인하는 창 */
-	let askingUser = $state(false);
 	/** 복원하려고 고른 파일 */
 	let restoreItems = $derived.by(() => {
 		void name;
@@ -140,7 +134,6 @@
 	{#if form && 'message' in form}<p class="text-destructive" role="alert">{form.message}</p>{/if}
 	{#if form && 'restored' in form}<p role="status">백업에서 복원했습니다.</p>{/if}
 	{#if form && 'reverted' in form}<p role="status">마이그레이션 직전 상태로 되돌렸습니다.</p>{/if}
-	{#if form && 'userDeleted' in form}<p role="status">{form.userDeleted} 사용자와 데이터를 삭제했습니다.</p>{/if}
 
 	{#key name}
 	<Tabs.Root bind:value={tab} class="gap-4">
@@ -278,61 +271,7 @@
 			<!-- 암호 DB는 넓은 화면에서 계정 카드 두 개를 첫 줄에, 백업, 복원, 삭제를 둘째 줄에 놓는다. -->
 			{#if data.vault}
 				{#key name}<MasterPassword />{/key}
-				{const found = $derived(form && 'foundUser' in form && form.foundUser?.login === userLogin.trim() ? form.foundUser : null)}
-				<section class={['flex flex-col gap-4 xl:col-span-3', card]}>
-					<div class="flex items-center gap-3">
-						<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><UserX class="size-5" /></span>
-						<h2 class="text-base font-bold">사용자 삭제</h2>
-					</div>
-					<p class="text-muted-foreground">
-						탈퇴 요청이나 비밀번호와 복구 키를 모두 잃은 사용자를 지웁니다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해 찾으세요. 데이터베이스를 만들 때의 마스터 계정은 지울 수 없고 사용자 수에서도 빠집니다. 마스터 계정도 다른 사용자의 데이터는 볼 수 없습니다.
-					</p>
-					<form method="POST" action="?/findUser" {@attach enhance(withLoading(() => ({ update }) => update({ reset: false })))} class="mt-auto flex gap-2">
-						<Input name="login" bind:value={userLogin} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="찾을 아이디" aria-label="찾을 아이디" class="h-10" />
-						<Button type="submit" size="lg" variant="outline" class="h-10 shrink-0" disabled={!userLogin.trim()}><Search />찾기</Button>
-					</form>
-					{#if form && 'userMessage' in form}<p class="text-destructive" role="alert">{form.userMessage}</p>{/if}
-									{#if found}
-						<dl class="grid grid-cols-1 gap-3 rounded-xl bg-muted p-4 sm:grid-cols-3 xl:grid-cols-1">
-							<div><dt class="text-xs text-muted-foreground">아이디</dt><dd class="font-semibold break-all">{found.login}</dd></div>
-							<div><dt class="text-xs text-muted-foreground">가입한 때</dt><dd class="font-semibold">{formatTime(found.createdAt)}</dd></div>
-							<div><dt class="text-xs text-muted-foreground">데이터</dt><dd class="font-semibold tabular-nums">{found.rows.toLocaleString('ko-KR')}행</dd></div>
-						</dl>
-						{#if found.master}
-							<p class="text-muted-foreground" role="status">마스터 계정은 지울 수 없습니다. 데이터베이스를 삭제하면 함께 지워집니다.</p>
-						{:else}
-						<AlertDialog.Root bind:open={askingUser}>
-							<AlertDialog.Trigger class={buttonVariants({ variant: 'destructive', size: 'lg', class: 'h-10 w-full' })}>
-								<UserX />이 사용자 삭제
-							</AlertDialog.Trigger>
-							<AlertDialog.Content>
-								<form
-									method="POST"
-									action="?/deleteUser"
-									{@attach enhance(withLoading(() => async ({ result, update }) => {
-										askingUser = false;
-										await update();
-										if (result.type === 'success') userLogin = '';
-									}))}
-									class="grid gap-4"
-								>
-									<AlertDialog.Header>
-										<AlertDialog.Title>{found.login} 사용자를 삭제할까요?</AlertDialog.Title>
-										<AlertDialog.Description>
-											이 사용자의 데이터와 키가 모두 지워지며 되돌릴 수 없습니다. 전에 받은 백업에는 남아 있습니다.
-										</AlertDialog.Description>
-									</AlertDialog.Header>
-									<input type="hidden" name="login" value={found.login} />
-									<AlertDialog.Footer>
-										<AlertDialog.Cancel type="button">취소</AlertDialog.Cancel>
-										<Button type="submit" variant="destructive">삭제</Button>
-									</AlertDialog.Footer>
-								</form>
-							</AlertDialog.Content>
-						</AlertDialog.Root>
-						{/if}
-					{/if}
-				</section>
+				{#key name}<UserDelete />{/key}
 			{/if}
 			<section class={['flex flex-col gap-4', data.vault && 'xl:col-span-2', card]}>
 				<div class="flex items-center gap-3">
