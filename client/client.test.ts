@@ -157,3 +157,21 @@ describe('prisma adapter', () => {
 		await expect(ignoring.startTransaction()).resolves.toMatchObject({ options: { usePhantomQuery: true } });
 	});
 });
+
+test('본문 없는 POST와 DELETE에도 content-type을 보낸다', async () => {
+	const sent: [string, string | null][] = [];
+	const client = createClient({
+		url: 'http://localhost/api/me/db',
+		key: 'dbx_rw_x',
+		fetch: (async (_: string, init: RequestInit) => {
+			sent.push([init.method!, new Headers(init.headers).get('content-type')]);
+			return Response.json({ ok: true });
+		}) as unknown as typeof fetch
+	});
+	await client.auth.logout();
+	await client.auth.revokeKey('k');
+	expect(sent).toEqual([
+		['POST', 'application/json'],
+		['DELETE', 'application/json']
+	]);
+});

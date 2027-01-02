@@ -190,3 +190,11 @@ describe('OAuth', () => {
 		expect(isCrossSiteForm(make({ 'content-type': 'application/json' }), origin)).toBe(false);
 	});
 });
+
+test('/api는 키로만 확인하므로 본문 없는 요청도 출처 검사를 하지 않는다', () => {
+	for (const method of ['POST', 'DELETE']) {
+		expect(isCrossSiteForm(new Request(`${origin}/api/me/db/auth/logout`, { method }), origin)).toBe(false);
+		expect(isCrossSiteForm(new Request(`${origin}/apix`, { method }), origin)).toBe(true);
+		expect(isCrossSiteForm(new Request(`${origin}/api/../databases`, { method }), origin)).toBe(true);
+	}
+});

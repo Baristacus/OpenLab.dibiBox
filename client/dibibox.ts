@@ -155,7 +155,8 @@ export function createClient({ url, key, user, fetch: send = fetch }: Options): 
 			headers: {
 				authorization: `Bearer ${key}`,
 				...(user ? { 'x-dibibox-user': user } : {}),
-				...(body ? { 'content-type': 'application/json' } : {})
+				// 본문이 없어도 붙인다. 없으면 출처 검사에 걸려 거절하는 서버 버전이 있다.
+				...(method !== 'GET' ? { 'content-type': 'application/json' } : {})
 			},
 			body: body ? JSON.stringify(body) : undefined
 		});
