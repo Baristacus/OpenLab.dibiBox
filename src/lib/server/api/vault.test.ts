@@ -364,6 +364,19 @@ describe('API로 구조 더하기', () => {
 	});
 });
 
+describe('거절하는 문장', () => {
+	test('쓰기 주소에서도 서버 오류가 아니라 이유와 함께 400이다', async () => {
+		const { record } = await createVaultDatabase(account, 'refuse', [], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'site', 'rw');
+		const send = (path: string, body: object, user?: string) => call(path, dbKey, { database: 'refuse', body, user });
+		const token = (await send('auth/login', { login: 'owner', password: 'owner-pass1' })).body.token;
+		for (const sql of ["ATTACH 'x.db' AS x", "VACUUM INTO 'y.db'", 'PRAGMA writable_schema=ON', 'SELECT 1; SELECT 2']) {
+			for (const refused of [await send('exec', { sql }, token), await send('batch', { statements: [{ sql }] }, token)])
+				expect([refused.status, refused.body.error.code]).toEqual([400, 'STATEMENT_NOT_ALLOWED']);
+		}
+	});
+});
+
 describe('로그인 확인', () => {
 	test('살아 있는 열쇠는 알려 주고, 풀린 열쇠와 틀린 비밀번호는 다른 코드다', async () => {
 		const { record } = await createVaultDatabase(account, 'whoami', [], 'owner', 'owner-pass1');

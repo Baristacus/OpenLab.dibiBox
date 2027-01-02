@@ -1,4 +1,5 @@
 /* 암호 DB를 여는 자식 프로세스. 열쇠와 평문은 이 안에만 있고 로그는 남기지 않는다. */
+import { AppError } from '../errors.ts';
 import type { Job, Reply } from './runner.ts';
 import { Vault, VaultError, type TableSpec } from './vault.ts';
 
@@ -32,7 +33,8 @@ process.on('message', (job: Job) => {
 	try {
 		reply = { ok: true, value: work(job) };
 	} catch (error) {
-		const known = error instanceof VaultError;
+		// 문장 검사의 거절(AppError)도 이유를 그대로 전한다. 그 밖의 오류는 내용을 버린다.
+		const known = error instanceof VaultError || error instanceof AppError;
 		reply = { ok: false, code: known ? error.code : 'INTERNAL_ERROR', message: known ? error.message : '실행에 실패했습니다.' };
 	}
 	// 큰 요청을 처리한 프로세스를 계속 쓰면 다음 요청이 한도에 걸리므로 새로 띄우게 한다.
