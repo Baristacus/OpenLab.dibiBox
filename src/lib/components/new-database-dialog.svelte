@@ -3,6 +3,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import NameInput from '#lib/components/name-input.svelte';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import { copyText } from '#lib/clipboard.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -14,6 +15,9 @@
 	let message = $state('');
 	let nameValid = $state(false);
 	let kind = $state('normal');
+	/** 암호 DB의 마스터 계정을 dibiBox 계정과 다르게 정한다 */
+	let custom = $state(false);
+	let account = $derived<string>(page.data.account?.name ?? '');
 	/** 암호 DB를 만든 뒤 한 번만 보여 주는 복구 키 */
 	let made = $state<{ name: string; recoveryKey: string } | null>(null);
 	let copied = $state(false);
@@ -21,6 +25,7 @@
 	function reset() {
 		message = '';
 		kind = 'normal';
+		custom = false;
 		made = null;
 		copied = false;
 	}
@@ -89,20 +94,33 @@
 			</div>
 			{#if kind === 'vault'}
 				<p class="text-xs text-muted-foreground">
-					데이터를 잠가 저장해 관리자도 볼 수 없습니다. <strong>마스터 계정</strong>을 지금 만듭니다. dibiBox 관리자 계정과는 별개이며, 나중에 지울 수 없습니다.
+					데이터를 잠가 저장해 관리자도 볼 수 없습니다. <strong>마스터 계정</strong>을 지금 만듭니다. 아이디는 바꿀 수 없고 계정도 지울 수 없습니다.
 				</p>
-				<div class="grid gap-2">
-					<Label for="{uid}-login">마스터 아이디</Label>
-					<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="영문, 숫자 4자 이상" required />
-				</div>
-				<div class="grid gap-2">
-					<Label for="{uid}-password">마스터 비밀번호</Label>
-					<Input id="{uid}-password" name="password" type="password" autocomplete="new-password" minlength={8} placeholder="영문과 숫자를 넣어 8자 이상" required />
-				</div>
-				<div class="grid gap-2">
-					<Label for="{uid}-confirm">마스터 비밀번호 확인</Label>
-					<Input id="{uid}-confirm" name="confirm" type="password" autocomplete="new-password" required />
-				</div>
+				{#if custom}
+					<div class="grid gap-2">
+						<Label for="{uid}-login">마스터 아이디</Label>
+						<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="영문, 숫자 4자 이상" required />
+					</div>
+					<div class="grid gap-2">
+						<Label for="{uid}-password">마스터 비밀번호</Label>
+						<Input id="{uid}-password" name="password" type="password" autocomplete="new-password" minlength={8} placeholder="영문과 숫자를 넣어 8자 이상" required />
+					</div>
+					<div class="grid gap-2">
+						<Label for="{uid}-confirm">마스터 비밀번호 확인</Label>
+						<Input id="{uid}-confirm" name="confirm" type="password" autocomplete="new-password" required />
+					</div>
+				{:else}
+					<div class="grid gap-2">
+						<Label for="{uid}-account-password">dibiBox 비밀번호</Label>
+						<Input id="{uid}-account-password" name="password" type="password" autocomplete="current-password" required />
+						<p class="text-xs text-muted-foreground">
+							마스터 아이디는 <strong>{account}</strong>, 비밀번호는 지금의 dibiBox 비밀번호가 됩니다. 나중에 dibiBox 비밀번호를 바꿔도 이 암호 DB의 비밀번호는 바뀌지 않습니다.
+						</p>
+					</div>
+				{/if}
+				<label class="flex items-center gap-2">
+					<input type="checkbox" name="custom" bind:checked={custom} autocomplete="off" />다른 마스터 계정 사용
+				</label>
 			{/if}
 			{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}
 			<Dialog.Footer>

@@ -137,7 +137,7 @@
 				</ul>
 				<h3 class={sub}>만들기</h3>
 				<ol class={steps}>
-					<li>새 데이터베이스의 종류를 <strong>암호 DB</strong>로 고르고, <strong>마스터 계정</strong>의 아이디와 비밀번호를 입력합니다. 아이디는 영문, 숫자, <code>_ - .</code>로 4자 이상이고 대소문자를 구분하지 않습니다. dibiBox 로그인 계정과는 별개입니다.</li>
+					<li>새 데이터베이스의 종류를 <strong>암호 DB</strong>로 고르고 dibiBox 비밀번호를 입력합니다. <strong>마스터 계정</strong>의 아이디는 dibiBox 계정 이름, 비밀번호는 지금의 dibiBox 비밀번호가 됩니다. "다른 마스터 계정 사용"을 고르면 따로 정합니다(아이디는 영문, 숫자, <code>_ - .</code>로 4자 이상, 대소문자 구분 없음). 나중에 dibiBox 비밀번호를 바꿔도 암호 DB의 비밀번호는 바뀌지 않습니다.</li>
 					<li>한 번만 보여 주는 <strong>복구 키</strong>를 옮겨 적습니다.</li>
 					<li><strong>테이블</strong> 탭에서 테이블과 열을 만듭니다. <code>id</code>와 <code>user_id</code>는 자동으로 들어갑니다.</li>
 				</ol>
