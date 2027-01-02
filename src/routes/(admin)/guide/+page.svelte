@@ -142,6 +142,7 @@
 					<li><strong>테이블</strong> 탭에서 테이블과 열을 만듭니다. <code>id</code>와 <code>user_id</code>는 자동으로 들어갑니다.</li>
 				</ol>
 				<p><strong>비밀번호와 복구 키를 모두 잃으면 그 데이터는 누구도 열 수 없습니다.</strong></p>
+				<p>마스터 계정의 비밀번호는 데이터베이스의 "백업과 삭제" 탭에서 마스터 아이디와 복구 키로 새로 정합니다.</p>
 				<h3 class={sub}>AI 도구 연결하기</h3>
 				<ol class={steps}>
 					<li><strong>API 키</strong> 탭의 <strong>MCP용 키</strong>에서 <strong>인증</strong>을 눌러 마스터 아이디와 비밀번호를 넣은 뒤 <strong>키 발급</strong>을 누릅니다.</li>

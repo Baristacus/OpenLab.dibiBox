@@ -8,7 +8,7 @@ import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
-import { changeTables, deleteUser, findUser, userCount, vaultTables, masterKeys, type MasterKeyChange } from '#lib/server/vault/admin.ts';
+import { changeTables, deleteUser, findUser, userCount, vaultTables, masterKeys, recoverMaster, type MasterKeyChange } from '#lib/server/vault/admin.ts';
 
 import { changeSql, type Change } from '#lib/table-sql.js';
 
@@ -110,6 +110,17 @@ export const actions = {
 					? { intent, id: text('id') }
 					: { intent: 'list' };
 		return attempt(() => masterKeys(record, text('login'), text('password'), change));
+	},
+	masterPassword: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const form = await request.formData();
+		const text = (name: string) => String(form.get(name) ?? '');
+		return attempt(async () => {
+			if (record.kind !== 'vault') throw new AppError(400, 'INVALID_REQUEST', '암호 DB에서만 쓸 수 있습니다.');
+			if (text('password') !== text('confirm')) throw new AppError(400, 'PASSWORD_MISMATCH', '새 비밀번호가 서로 다릅니다.');
+			const { recoveryKey } = await recoverMaster(record, text('login'), text('recoveryKey').trim(), text('password'));
+			return { recoveryKey };
+		});
 	},
 	// 아이디는 주소가 아니라 본문으로 받는다. 주소는 리버스 프록시의 기록에 남는다.
 	findUser: async ({ request, locals, params }) => {

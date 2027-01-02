@@ -8,7 +8,7 @@ import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
 import { issueKey } from '../keys/index.ts';
 import { createBackup, restoreBackup } from '../backup.ts';
-import { deleteUser, findUser, masterKeys, revealMasterKey, userCount } from '../vault/admin.ts';
+import { deleteUser, findUser, masterKeys, revealMasterKey, userCount, recoverMaster } from '../vault/admin.ts';
 import { asAppError } from '../vault/limit.ts';
 import { vaultRunner } from '../vault/runner.ts';
 import { readAuthorization } from '../oauth/authorize.ts';
@@ -309,6 +309,24 @@ describe('관리 화면의 MCP용 키', () => {
 		expect((await owner({ intent: 'revoke', id: renewed.userKeys[0].id })).userKeys).toEqual([]);
 		expect((await viaMcp(renewed.userKey!, select.body.sql, 'keys')).status).toBe(401);
 		await expect(owner({ intent: 'revoke', id: item.id })).rejects.toThrow('키를 찾을 수 없습니다');
+	});
+});
+
+describe('관리 화면의 마스터 비밀번호 변경', () => {
+	test('마스터 계정의 복구 키로만 바꾸고, MCP용 키는 그대로다', async () => {
+		const made = await createVaultDatabase(account, 'recovery', [], 'owner', 'owner-pass1');
+		const { record } = made;
+		const dbKey = issueKey(record.id, 'site', 'rw');
+		const joined = await call('auth/signup', dbKey, { database: 'recovery', body: { login: 'other', password: 'other-pass1' } });
+		await expect(recoverMaster(record, 'other', joined.body.recoveryKey, 'other-pass2')).rejects.toThrow('마스터 계정');
+		await expect(recoverMaster(record, 'owner', joined.body.recoveryKey, 'owner-pass2')).rejects.toThrow();
+
+		const { userKeys } = await masterKeys(record, 'owner', 'owner-pass1', { intent: 'issue', label: '', write: false });
+		const next = await recoverMaster(record, 'owner', made.recoveryKey, 'owner-pass2');
+		expect(next.recoveryKey).not.toBe(made.recoveryKey);
+		await expect(masterKeys(record, 'owner', 'owner-pass1', { intent: 'list' })).rejects.toThrow();
+		expect(await revealMasterKey(record, 'owner', 'owner-pass2', userKeys[0].id)).toStartWith('dbxk_');
+		await expect(recoverMaster(record, 'owner', made.recoveryKey, 'owner-pass3')).rejects.toThrow();
 	});
 });
 

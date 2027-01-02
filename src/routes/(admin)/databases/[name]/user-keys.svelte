@@ -56,6 +56,11 @@
 			message = '';
 			if (result.type !== 'success') {
 				message = result.type === 'failure' ? String(result.data?.message ?? '실패했습니다.') : '실패했습니다.';
+				// 비밀번호가 바뀌었으면 기억한 인증을 버리고 다시 받는다.
+				if (result.type === 'failure' && result.status === 401) {
+					master = null;
+					keys = null;
+				}
 				return;
 			}
 			const data = result.data as { userKey?: string; userKeys: UserKey[] };

@@ -86,6 +86,12 @@ export const revealMasterKey = (record: DbRecord, login: string, password: strin
 		return vaultRunner.call(path, 'revealKey', token, id);
 	});
 
+/** 복구 키로 마스터 계정의 비밀번호를 바꾼다. 새 복구 키는 이때 한 번만 나온다. */
+export const recoverMaster = (record: DbRecord, login: string, recoveryKey: string, newPassword: string) =>
+	limited(loginKey(record, 'recover', login), () =>
+		asAppError(() => vaultRunner.call(filePath(record), 'recover', login, recoveryKey, newPassword, true))
+	);
+
 /** 사용자와 그 데이터를 지운다. 아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해야 한다. */
 export const deleteUser = (record: DbRecord, login: string) =>
 	asAppError(async () => {

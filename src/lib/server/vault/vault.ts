@@ -193,13 +193,14 @@ export class Vault {
 	}
 
 	/** 복구키로 비밀번호를 새로 정한다. 쓴 복구키는 버리고 새로 준다. 로그인은 모두 끊고 사용자 키는 둔다. */
-	recover(login: string, recoveryKey: string, newPassword: string) {
+	recover(login: string, recoveryKey: string, newPassword: string, masterOnly = false) {
 		checkPassword(newPassword);
 		const user = this.findUser(login);
 		const dataKey = this.unwrap(
 			() => open(secretKey(Buffer.from(recoveryKey, 'base64url'), user!.salt), user!.recovery_wrap, `recovery:${user!.id}`),
 			user
 		);
+		if (masterOnly && !this.isMaster(user!.id)) throw new VaultError('NOT_MASTER', '마스터 계정의 아이디와 복구 키를 넣으세요.');
 		const salt = randomBytes(16);
 		const recovery = randomBytes(32);
 		this.db.transaction(() => {

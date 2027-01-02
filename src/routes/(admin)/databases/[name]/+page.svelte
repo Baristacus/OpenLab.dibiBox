@@ -19,6 +19,7 @@
 	import { formatAgo, formatSize, formatTime } from '#lib/format.js';
 
 	import KeysPanel from './keys-panel.svelte';
+	import MasterPassword from './master-password.svelte';
 	import StructurePanel from './structure-panel.svelte';
 	import TableDialog from './table-dialog.svelte';
 	import UserKeys from './user-keys.svelte';
@@ -342,6 +343,7 @@
 				</section>
 			{/if}
 			{#if data.vault}
+				{#key name}<MasterPassword />{/key}
 				{const found = $derived(form && 'foundUser' in form && form.foundUser?.login === userLogin.trim() ? form.foundUser : null)}
 				<section class={['flex flex-col gap-4 md:col-span-2', card]}>
 					<div class="flex items-center gap-3">
