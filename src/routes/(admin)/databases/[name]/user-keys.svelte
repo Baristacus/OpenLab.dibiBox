@@ -168,7 +168,7 @@
 				</div>
 			{:else}
 				<div class="grid gap-2">
-					<Label for="{uid}-login">마스터 아이디</Label>
+					<Label for="{uid}-login">마스터 아이디 또는 이메일</Label>
 					<NameInput kind="login" id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" required />
 				</div>
 				<div class="grid gap-2">

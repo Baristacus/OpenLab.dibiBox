@@ -84,7 +84,7 @@
 			<Dialog.Description>아이디는 잠겨 저장돼 목록이 없으므로 정확히 입력해 찾으세요.</Dialog.Description>
 		</Dialog.Header>
 		<form method="POST" action="?/findUser" {@attach enhance(find)} class="flex gap-2">
-			<Input name="login" bind:value={login} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="찾을 아이디" aria-label="찾을 아이디" class="h-10" />
+			<Input name="login" bind:value={login} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="찾을 아이디 또는 이메일" aria-label="찾을 아이디 또는 이메일" class="h-10" />
 			<Button type="submit" size="lg" variant="outline" class="h-10 shrink-0" disabled={!login.trim()}><Search />찾기</Button>
 		</form>
 		{#if message}<p class="text-destructive" role="alert">{message}</p>{/if}

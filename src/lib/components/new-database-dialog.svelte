@@ -98,7 +98,7 @@
 				</p>
 				{#if custom}
 					<div class="grid gap-2">
-						<Label for="{uid}-login">마스터 아이디</Label>
+						<Label for="{uid}-login">마스터 아이디 또는 이메일</Label>
 						<NameInput kind="login" id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="영문, 숫자 4자 이상" required />
 					</div>
 					<div class="grid gap-2">

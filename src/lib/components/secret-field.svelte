@@ -103,7 +103,7 @@
 		>
 			{#if master}
 				<div class="grid gap-2">
-					<Label for="{uid}-login">마스터 아이디</Label>
+					<Label for="{uid}-login">마스터 아이디 또는 이메일</Label>
 					<NameInput kind="login" id="{uid}-login" autocomplete="off" autocapitalize="none" bind:value={login} required />
 				</div>
 			{/if}
