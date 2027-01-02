@@ -74,6 +74,22 @@ export async function recover(request: Request, params: Address, body: unknown) 
 	);
 }
 
+export async function changePassword(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const token = userToken(request);
+	const { password, newPassword } = fields(body, 'password', 'newPassword');
+	await limited(tokenKey(record, token), () => vaultRunner.call(filePath(record), 'changePassword', token, password, newPassword));
+	return { ok: true };
+}
+
+export async function changeLogin(request: Request, params: Address, body: unknown) {
+	const { record } = open(request, params, true);
+	const token = userToken(request);
+	const { password, login } = fields(body, 'password', 'login');
+	await limited(tokenKey(record, token), () => vaultRunner.call(filePath(record), 'changeLogin', token, password, login));
+	return { ok: true };
+}
+
 export async function createUserKey(request: Request, params: Address, body: unknown) {
 	const { record } = open(request, params, true);
 	const token = userToken(request);

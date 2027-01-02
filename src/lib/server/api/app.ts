@@ -178,6 +178,8 @@ export const app = new Elysia({ prefix: '/api' })
 		({ request, params, body }) => vault.recover(request, params, body),
 		authDocs('복구 키로 비밀번호 새로 정하기', ['login', 'recoveryKey', 'newPassword'])
 	)
+	.post('/:account/:database/auth/password', ({ request, params, body }) => vault.changePassword(request, params, body), userDocs('비밀번호 변경', ['password', 'newPassword']))
+	.post('/:account/:database/auth/login-id', ({ request, params, body }) => vault.changeLogin(request, params, body), userDocs('아이디 변경', ['password', 'login']))
 	.post('/:account/:database/auth/recovery-key', ({ request, params, body }) => vault.reissueRecovery(request, params, body), userDocs('복구 키 재발급', ['password']))
 	.post('/:account/:database/auth/withdraw', ({ request, params, body }) => vault.withdraw(request, params, body), userDocs('탈퇴', ['password']))
 	.get('/:account/:database/auth/keys', ({ request, params }) => vault.listUserKeys(request, params), userDocs('MCP용 키 목록'))

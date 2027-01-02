@@ -192,6 +192,34 @@ export class Vault {
 		return { userId: id, recoveryKey: recovery.toString('base64url') };
 	}
 
+	/**
+	 * 현재 비밀번호를 확인하고 바꾼다. 이 로그인만 남기고 다른 로그인은 끊는다.
+	 * salt는 복구키 포장에도 쓰여 그대로 두므로 복구키와 사용자 키는 계속 쓴다.
+	 */
+	changePassword(token: string, password: string, newPassword: string) {
+		checkPassword(newPassword);
+		const { userId, dataKey } = this.confirm(token, password);
+		const { salt } = this.userById(userId)!;
+		this.db.transaction(() => {
+			this.db
+				.query('UPDATE _users SET password_wrap = ? WHERE id = ?')
+				.run(seal(passwordKey(newPassword, salt), dataKey, `password:${userId}`), userId);
+			this.db.query('DELETE FROM _sessions WHERE user_id = ? AND id <> ?').run(userId, parseSecret('dbxs', token).id);
+		}).immediate();
+	}
+
+	/** 비밀번호를 확인하고 아이디를 바꾼다. 데이터와 키는 사용자 id에 묶여 있어 그대로다. 마스터 아이디는 고정이다. */
+	changeLogin(token: string, password: string, login: string) {
+		this.checkLogin(login);
+		const { userId } = this.confirm(token, password);
+		if (this.isMaster(userId)) throw new VaultError('MASTER_ACCOUNT', '마스터 계정의 아이디는 바꿀 수 없습니다.');
+		try {
+			this.db.query('UPDATE _users SET login_hash = ? WHERE id = ?').run(this.loginHash(login), userId);
+		} catch {
+			throw new VaultError('LOGIN_TAKEN', '이미 쓰는 아이디입니다.');
+		}
+	}
+
 	/** 복구키로 비밀번호를 새로 정한다. 쓴 복구키는 버리고 새로 준다. 로그인은 모두 끊고 사용자 키는 둔다. */
 	recover(login: string, recoveryKey: string, newPassword: string, masterOnly = false) {
 		checkPassword(newPassword);
@@ -572,8 +600,8 @@ export class Vault {
 
 	private checkLogin(login: string) {
 		// 대소문자는 loginHash에서 구분하지 않는다. 만들 때만 확인해, 규칙이 바뀌어도 기존 아이디는 로그인된다.
-		if (!/^[A-Za-z0-9_.-]{4,}$/.test(login.trim()))
-			throw new VaultError('INVALID_LOGIN', '아이디는 영문, 숫자, _ - . 로 4자 이상이어야 합니다.');
+		if (!/^[A-Za-z0-9_.@+-]{4,}$/.test(login.trim()))
+			throw new VaultError('INVALID_LOGIN', '아이디는 영문, 숫자, _ - . @ + 로 4자 이상이어야 합니다.');
 	}
 
 	private loginHash(login: string) {

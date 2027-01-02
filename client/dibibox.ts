@@ -109,6 +109,10 @@ export interface Client {
 		/** 새 복구 키를 돌려줍니다. 로그인은 모두 끊기고 MCP용 키는 남습니다. */
 		recover(login: string, recoveryKey: string, newPassword: string): Promise<{ recoveryKey: string }>;
 		logout(): Promise<void>;
+		/** 현재 비밀번호를 확인하고 바꿉니다. 지금 로그인만 남고, 복구 키와 MCP용 키는 그대로입니다. */
+		changePassword(password: string, newPassword: string): Promise<void>;
+		/** 아이디(이메일)를 바꿉니다. 마스터 계정은 바꿀 수 없습니다. */
+		changeLogin(password: string, login: string): Promise<void>;
 		/** MCP용 키를 만듭니다. 키는 이때 한 번만 받습니다. */
 		createKey(password: string, options?: { label?: string; write?: boolean; days?: number }): Promise<{ id: string; key: string; expiresAt: number | null }>;
 		keys(): Promise<UserKey[]>;
@@ -180,6 +184,8 @@ export function createClient({ url, key, user, fetch: send = fetch }: Options): 
 			login: (login, password) => call('auth/login', { login, password }),
 			recover: (login, recoveryKey, newPassword) => call('auth/recover', { login, recoveryKey, newPassword }),
 			logout: async () => void (await call('auth/logout', undefined, 'POST')),
+			changePassword: async (password, newPassword) => void (await call('auth/password', { password, newPassword })),
+			changeLogin: async (password, login) => void (await call('auth/login-id', { password, login })),
 			createKey: (password, options = {}) => call('auth/keys', { ...options, password }),
 			keys: async () => (await call<{ keys: UserKey[] }>('auth/keys')).keys,
 			revokeKey: async (id) => void (await call(`auth/keys/${encodeURIComponent(id)}`, undefined, 'DELETE')),

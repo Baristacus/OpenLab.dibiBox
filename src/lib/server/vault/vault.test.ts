@@ -173,7 +173,7 @@ describe('열쇠', () => {
 	});
 
 	test('가입 규칙', () => {
-		for (const login of ['a@b.c', 'abc', '홍길동님', 'two words'])
+		for (const login of ['a#b.c', 'abc', '홍길동님', 'two words'])
 			expect(() => vault.signup(login, 'abcd1234')).toThrow('4자');
 		expect(() => vault.signup('carol', 'abcdefgh')).toThrow('8자');
 		expect(() => vault.signup('Alice', 'abcd1234')).toThrow('이미');

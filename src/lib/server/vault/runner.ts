@@ -11,7 +11,7 @@ import type { Vault } from './vault.ts';
 
 type Method =
 	| 'signup' | 'recover' | 'login' | 'logout' | 'createApiKey' | 'listKeys' | 'revokeKey'
-	| 'reissueRecovery' | 'withdraw' | 'adminDelete' | 'userCount' | 'userInfo' | 'requireMaster' | 'revealKey' | 'reissueApiKey' | 'setSessionDays' | 'migrate' | 'run' | 'batch' | 'describe' | 'keyInfo';
+	| 'reissueRecovery' | 'changePassword' | 'changeLogin' | 'withdraw' | 'adminDelete' | 'userCount' | 'userInfo' | 'requireMaster' | 'revealKey' | 'reissueApiKey' | 'setSessionDays' | 'migrate' | 'run' | 'batch' | 'describe' | 'keyInfo';
 
 export interface Job {
 	path: string;

@@ -312,6 +312,42 @@ describe('관리 화면의 MCP용 키', () => {
 	});
 });
 
+describe('비밀번호와 아이디 변경', () => {
+	test('비밀번호를 바꾸면 다른 로그인만 끊기고, 아이디는 이메일로 바꿀 수 있다', async () => {
+		const { record } = await createVaultDatabase(account, 'change', [{ name: 'notes', columns: { body: 'TEXT' } }], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'site', 'rw');
+		const send = (path: string, body: unknown, user?: string) => call(path, dbKey, { database: 'change', user, body });
+		const login = async (id: string, password: string) => (await send('auth/login', { login: id, password })).body.token as string;
+
+		const joined = await send('auth/signup', { login: 'Lee+shop@Example.com', password: 'lee-pass1' });
+		expect(joined.status).toBe(200);
+		const here = await login('lee+shop@example.com', 'lee-pass1');
+		const there = await login('lee+shop@example.com', 'lee-pass1');
+		await send('exec', { sql: "INSERT INTO notes (body) VALUES ('남는 메모')" }, here);
+		const made = (await send('auth/keys', { password: 'lee-pass1' }, here)).body.key;
+
+		expect((await send('auth/password', { password: 'wrong-pass1', newPassword: 'lee-pass2' }, here)).status).toBe(401);
+		expect((await send('auth/password', { password: 'lee-pass1', newPassword: 'short' }, here)).body.error.code).toBe('WEAK_PASSWORD');
+		expect((await send('auth/password', { password: 'lee-pass1', newPassword: 'lee-pass2' }, here)).body.ok).toBe(true);
+		const read = { sql: 'SELECT body FROM notes' };
+		expect((await send('query', read, here)).body.rows).toEqual([['남는 메모']]);
+		expect((await send('query', read, there)).status).toBe(401);
+		expect((await send('auth/login', { login: 'lee+shop@example.com', password: 'lee-pass1' })).status).toBe(401);
+		expect((await viaMcp(made, read.sql, 'change')).rows).toEqual([['남는 메모']]);
+
+		expect((await send('auth/login-id', { password: 'lee-pass2', login: 'owner' }, here)).body.error.code).toBe('LOGIN_TAKEN');
+		expect((await send('auth/login-id', { password: 'lee-pass2', login: 'new@example.com' }, here)).body.ok).toBe(true);
+		expect((await send('auth/login', { login: 'lee+shop@example.com', password: 'lee-pass2' })).status).toBe(401);
+		expect((await send('query', read, await login('NEW@example.com', 'lee-pass2'))).body.rows).toEqual([['남는 메모']]);
+		// 비밀번호를 바꾸기 전의 복구키도 그대로 쓴다.
+		const recovered = await send('auth/recover', { login: 'new@example.com', recoveryKey: joined.body.recoveryKey, newPassword: 'lee-pass3' });
+		expect(recovered.status).toBe(200);
+
+		const owner = await login('owner', 'owner-pass1');
+		expect((await send('auth/login-id', { password: 'owner-pass1', login: 'boss@example.com' }, owner)).body.error.code).toBe('MASTER_ACCOUNT');
+	});
+});
+
 describe('관리 화면의 마스터 비밀번호 변경', () => {
 	test('마스터 계정의 복구 키로만 바꾸고, MCP용 키는 그대로다', async () => {
 		const made = await createVaultDatabase(account, 'recovery', [], 'owner', 'owner-pass1');

@@ -325,6 +325,8 @@ SQL은 서버와 분리된 프로세스(최대 4개)에서 실행합니다. 시�
 | `POST /auth/login` | `{login, password}` | 로그인. `{token, expiresAt}` |
 | `POST /auth/recover` | `{login, recoveryKey, newPassword}` | 비밀번호 새로 정하기. 새 복구 키를 받고 모든 로그인이 끊깁니다 |
 | `POST /auth/logout` | 없음 | 접속 열쇠 폐기 |
+| `POST /auth/password` | `{password, newPassword}` | 현재 비밀번호로 바꾸기. 지금 로그인만 남고 복구 키와 MCP용 키는 그대로입니다 |
+| `POST /auth/login-id` | `{password, login}` | 아이디 바꾸기. 데이터와 키는 그대로입니다. 마스터 계정은 `MASTER_ACCOUNT`로 거절합니다 |
 | `POST /auth/recovery-key` | `{password}` | 복구 키 재발급 |
 | `POST /auth/withdraw` | `{password}` | 사용자와 데이터 삭제. 되돌릴 수 없습니다. 마스터 계정은 `MASTER_ACCOUNT`로 거절합니다 |
 | `GET /auth/keys` | 없음 | 내 MCP용 키 목록 |
@@ -332,7 +334,7 @@ SQL은 서버와 분리된 프로세스(최대 4개)에서 실행합니다. 시�
 | `DELETE /auth/keys/:id` | 없음 | MCP용 키 폐기 |
 
 - 주소는 모두 `/api/{계정}/{데이터베이스}` 아래입니다. `signup`, `login`, `recover`를 뺀 요청에는 `x-dibibox-user` 헤더가 필요합니다.
-- 아이디는 영문, 숫자, `_ - .`로 4자 이상이며 대소문자는 구분하지 않습니다. 비밀번호는 글자와 숫자를 섞어 8자 이상입니다.
+- 아이디는 영문, 숫자, `_ - . @ +`로 4자 이상이며 대소문자는 구분하지 않아, 이메일을 아이디로 쓸 수 있습니다. 이메일의 주인인지는 서비스가 확인합니다. 아이디는 되돌릴 수 없는 해시로 저장하지만, 서버를 운영하는 사람은 특정 이메일이 가입했는지 확인할 수 있습니다. 비밀번호는 글자와 숫자를 섞어 8자 이상입니다.
 - 접속 열쇠는 14일 동안 쓰며, 쓰는 동안 계속 늘어납니다.
 - 로그인, 복구, 비밀번호 확인은 5번 실패하면 10분 동안 막습니다.
 - 가입은 API 키가 있어야 합니다. 누가 가입할 수 있는지는 서비스의 서버에서 정합니다.
