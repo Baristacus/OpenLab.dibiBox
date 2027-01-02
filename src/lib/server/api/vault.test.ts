@@ -364,6 +364,38 @@ describe('API로 구조 더하기', () => {
 	});
 });
 
+describe('로그인 확인', () => {
+	test('살아 있는 열쇠는 알려 주고, 풀린 열쇠와 틀린 비밀번호는 다른 코드다', async () => {
+		const { record } = await createVaultDatabase(account, 'whoami', [], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'site', 'rw');
+		const send = (path: string, body?: object, user?: string) => call(path, dbKey, { database: 'whoami', body, user, method: body ? 'POST' : 'GET' });
+		const login = (await send('auth/login', { login: 'owner', password: 'owner-pass1' })).body;
+
+		const alive = await send('auth/me', undefined, login.token);
+		expect(alive.status).toBe(200);
+		expect(alive.body.userId).toBeString();
+		expect(alive.body.expiresAt).toBeGreaterThan(Date.now());
+		expect((await send('auth/password', { password: 'wrong-pass1', newPassword: 'owner-pass2' }, login.token)).body.error.code).toBe('AUTH_FAILED');
+
+		await call('auth/logout', dbKey, { database: 'whoami', user: login.token, method: 'POST' });
+		for (const token of [login.token, 'dbxs_no.no', 'garbage']) {
+			const gone = await send('auth/me', undefined, token);
+			expect([gone.status, gone.body.error.code]).toEqual([401, 'SESSION_EXPIRED']);
+		}
+		expect((await send('auth/password', { password: 'owner-pass1', newPassword: 'owner-pass2' }, login.token)).body.error.code).toBe('SESSION_EXPIRED');
+
+		// 틀린 열쇠를 끼워 넣어도 비밀번호 실패 횟수는 되돌아가지 않는다.
+		const again = (await send('auth/login', { login: 'owner', password: 'owner-pass1' })).body.token;
+		const forged = `${again.split('.')[0]}.forged`;
+		const codes = [];
+		for (let i = 0; i < 4; i++) {
+			await send('auth/keys', { password: 'wrong-pass1' }, again);
+			codes.push((await send('auth/keys', { password: 'wrong-pass1' }, forged)).body.error.code);
+		}
+		expect(codes).toContain('TOO_MANY_ATTEMPTS');
+	});
+});
+
 describe('비밀번호와 아이디 변경', () => {
 	test('비밀번호를 바꾸면 다른 로그인만 끊기고, 아이디는 이메일로 바꿀 수 있다', async () => {
 		const { record } = await createVaultDatabase(account, 'change', [{ name: 'notes', columns: { body: 'TEXT' } }], 'owner', 'owner-pass1');

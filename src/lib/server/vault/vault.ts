@@ -288,6 +288,14 @@ export class Vault {
 		return { id, key: text, expiresAt };
 	}
 
+	/** 접속 열쇠가 아직 쓸 수 있는지 확인한다. 쓰는 것이므로 만료도 늘어난다. */
+	me(token: string) {
+		const { userId } = this.unlock({ token });
+		const { id } = parseSecret('dbxs', token);
+		const { expires_at } = this.db.query<{ expires_at: number }, [string]>('SELECT expires_at FROM _sessions WHERE id = ?').get(id)!;
+		return { userId, expiresAt: expires_at };
+	}
+
 	listKeys(token: string) {
 		const { userId, dataKey } = this.unlock({ token });
 		return this.db
@@ -740,10 +748,13 @@ export class Vault {
 			)
 			.get(id);
 		const session = found && found.expires_at > this.now() ? found : null;
-		const dataKey = this.unwrap(
-			() => open(secretKey(secret, Buffer.from(id)), session!.wrap, `session:${id}:${session!.user_id}`),
-			session
-		);
+		// 로그인이 풀린 것은 비밀번호가 틀린 것(AUTH_FAILED)과 구분해, 서비스가 다시 로그인시킬 수 있게 한다.
+		let dataKey: Buffer;
+		try {
+			dataKey = open(secretKey(secret, Buffer.from(id)), session!.wrap, `session:${id}:${session!.user_id}`);
+		} catch {
+			throw new VaultError('SESSION_EXPIRED', '로그인이 만료되었거나 접속 열쇠가 맞지 않습니다. 다시 로그인하세요.');
+		}
 		const next = this.now() + this.sessionDays() * DAY;
 		if (next - session!.expires_at >= EXTEND_EVERY)
 			try {

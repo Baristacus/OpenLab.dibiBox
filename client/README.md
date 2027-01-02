@@ -47,6 +47,7 @@ await db.auth.changeLogin(newPassword, 'gildong@example.com'); // 마스터 계�
 
 const { key } = await db.auth.createKey(newPassword, { label: 'AI', write: false }); // MCP용 키
 await db.auth.keys();
+await db.auth.me(); // 로그인이 풀렸으면 code가 SESSION_EXPIRED
 await db.auth.logout();
 ```
 

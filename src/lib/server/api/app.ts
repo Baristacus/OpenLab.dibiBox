@@ -16,6 +16,7 @@ const errorBody = (status: number, code: string, message: string) =>
 
 const VAULT_STATUS: Record<string, number> = {
 	AUTH_FAILED: 401,
+	SESSION_EXPIRED: 401,
 	NOT_YOURS: 403,
 	MASTER_ACCOUNT: 403,
 	NOT_MASTER: 403,
@@ -181,6 +182,7 @@ export const app = new Elysia({ prefix: '/api' })
 	})
 	.post('/:account/:database/auth/signup', ({ request, params, body }) => vault.signup(request, params, body), authDocs('가입', ['login', 'password']))
 	.post('/:account/:database/auth/login', ({ request, params, body }) => vault.login(request, params, body), authDocs('로그인', ['login', 'password']))
+	.get('/:account/:database/auth/me', ({ request, params }) => vault.me(request, params), userDocs('로그인 확인'))
 	.post('/:account/:database/auth/logout', ({ request, params }) => vault.logout(request, params), userDocs('로그아웃'))
 	.post(
 		'/:account/:database/auth/recover',

@@ -122,6 +122,8 @@ export interface Client {
 	as(token: string): Client;
 	/** 암호 DB의 가입과 로그인. signup, login, recover를 뺀 나머지는 as(token)에서 부릅니다. */
 	auth: {
+		/** 접속 열쇠가 아직 쓸 수 있는지 확인합니다. 만료됐으면 code가 SESSION_EXPIRED인 오류입니다. */
+		me(): Promise<{ userId: string; expiresAt: number }>;
 		/** 돌려주는 복구 키는 다시 볼 수 없으니 사용자에게 바로 보여 주세요. */
 		signup(login: string, password: string): Promise<{ userId: string; recoveryKey: string }>;
 		login(login: string, password: string): Promise<{ token: string; expiresAt: number }>;
@@ -204,6 +206,7 @@ export function createClient({ url, key, user, fetch: send = fetch }: Options): 
 			signup: (login, password) => call('auth/signup', { login, password }),
 			login: (login, password) => call('auth/login', { login, password }),
 			recover: (login, recoveryKey, newPassword) => call('auth/recover', { login, recoveryKey, newPassword }),
+			me: () => call('auth/me'),
 			logout: async () => void (await call('auth/logout', undefined, 'POST')),
 			changePassword: async (password, newPassword) => void (await call('auth/password', { password, newPassword })),
 			changeLogin: async (password, login) => void (await call('auth/login-id', { password, login })),

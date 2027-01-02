@@ -21,7 +21,8 @@ export async function limited<T>(key: string, work: () => Promise<T>) {
 		failures.delete(key);
 		return result;
 	} catch (error) {
-		if ((error as { code?: string }).code !== 'AUTH_FAILED') failures.delete(key);
+		// 만료된 열쇠도 센다. 세지 않고 지우면, 틀린 열쇠를 끼워 넣어 비밀번호 실패 횟수를 되돌릴 수 있다.
+		if (!['AUTH_FAILED', 'SESSION_EXPIRED'].includes((error as { code?: string }).code ?? '')) failures.delete(key);
 		throw error;
 	}
 }
@@ -31,6 +32,7 @@ export const loginKey = (record: { id: string }, kind: string, login: string) =>
 
 const STATUS: Record<string, number> = {
 	AUTH_FAILED: 401,
+	SESSION_EXPIRED: 401,
 	NOT_YOURS: 403,
 	MASTER_ACCOUNT: 403,
 	NOT_MASTER: 403,

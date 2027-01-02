@@ -76,7 +76,7 @@ SQLite는 열의 타입, 순서, 제약을 바꾸려면 테이블을 다시 만�
 - `migrate`는 없고, `CREATE`, `ALTER`, `DROP`, `PRAGMA`를 쓸 수 없다. SQL로는 구조를 바꿀 수 없다. MCP에서는 사용자가 관리 화면에서 바꾸고, 앱의 코드를 만들 때는 아래 구조 API로 테이블과 열을 더한다. 테이블 삭제는 관리 화면에서만 하며, 열 삭제와 이름 변경은 지원하지 않는다.
 - `id`와 `user_id`는 넣지 않으면 자동으로 채워진다.
 - HTTP는 API 키를 `Authorization`에 넣고 `x-dibibox-user: 접속 열쇠` 헤더를 함께 보낸다. 사용자 키(`dbxk_`)는 HTTP에서 받지 않는다. `/migrate`는 없다.
-- 로그인은 `/auth/signup`, `/auth/login`, `/auth/recover`로 하고, 로그인한 사용자는 `/auth/password`(`{password, newPassword}`)와 `/auth/login-id`(`{password, login}`)로 비밀번호와 아이디를 바꾼다.
+- 로그인은 `/auth/signup`, `/auth/login`, `/auth/recover`로 하고, 로그인한 사용자는 `/auth/password`(`{password, newPassword}`)와 `/auth/login-id`(`{password, login}`)로 비밀번호와 아이디를 바꾼다. `GET /auth/me`로 로그인을 확인한다. 접속 열쇠가 풀렸으면 `SESSION_EXPIRED`(다시 로그인), 비밀번호가 틀리면 `AUTH_FAILED`다.
 - 구조 API: `POST /structure`에 `{"tables": {"entries": {"columns": {"title": "TEXT NOT NULL"}, "links": {"folder_id": "folders"}}, "folders": {"columns": {"name": "TEXT"}}}, "dryRun": true}`를 보내 없는 테이블과 열만 만든다. 읽기 및 쓰기 API 키를 쓰고 로그인은 필요 없다. 관리 화면에서 "API로 구조 추가 허용"을 켜야 한다(`STRUCTURE_DISABLED`). `GET /structure`로 지금 구조를 먼저 확인한다.
 - 열 정의는 `TEXT`, `INTEGER`, `REAL`, `BLOB` 뒤에 `NOT NULL`, `UNIQUE`, `DEFAULT 상수`만 이 순서로 쓴다. `id`와 `user_id`는 적지 않는다. 있는 테이블에 더하는 열은 `UNIQUE`를 쓸 수 없고 `NOT NULL`이면 `DEFAULT`가 필요하다. 같은 이름에 정의가 다르면 `STRUCTURE_CONFLICT`다.
 

@@ -60,6 +60,11 @@ export async function login(request: Request, params: Address, body: unknown) {
 	return limited(loginKey(record, 'login', login), () => vaultRunner.call(filePath(record), 'login', login, password));
 }
 
+export async function me(request: Request, params: Address) {
+	const { record } = open(request, params);
+	return vaultRunner.call(filePath(record), 'me', userToken(request));
+}
+
 export async function logout(request: Request, params: Address) {
 	const { record } = open(request, params);
 	await vaultRunner.call(filePath(record), 'logout', userToken(request));

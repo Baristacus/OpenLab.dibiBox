@@ -10,7 +10,7 @@ import { childSource } from './source.ts';
 import type { Vault } from './vault.ts';
 
 type Method =
-	| 'signup' | 'recover' | 'login' | 'logout' | 'createApiKey' | 'listKeys' | 'revokeKey'
+	| 'signup' | 'recover' | 'login' | 'logout' | 'me' | 'createApiKey' | 'listKeys' | 'revokeKey'
 	| 'reissueRecovery' | 'changePassword' | 'changeLogin' | 'applyStructure' | 'structure' | 'setStructureApi' | 'withdraw' | 'adminDelete' | 'userCount' | 'userInfo' | 'requireMaster' | 'revealKey' | 'reissueApiKey' | 'setSessionDays' | 'migrate' | 'run' | 'batch' | 'describe' | 'keyInfo';
 
 export interface Job {
