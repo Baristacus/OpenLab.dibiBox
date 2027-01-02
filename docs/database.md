@@ -2,6 +2,65 @@
 
 # 데이터베이스, API, MCP
 
+## HTTP API 쓰기
+
+주소는 `https://db.example.com/api/{계정}/{데이터베이스}`이고, 데이터베이스 상세에서 발급한 키를 `Authorization: Bearer` 헤더에 넣습니다. 암호 DB는 로그인한 사용자의 접속 열쇠가 더 필요합니다([암호 DB](vault.md#내-서비스에서-쓰기)).
+
+```bash
+export DIBIBOX_URL=https://db.example.com/api/me/blog
+export DIBIBOX_KEY=dbx_rw_...
+```
+
+조회는 `/query`입니다. 값은 SQL에 이어 붙이지 말고 `$이름` 파라미터로 넘깁니다.
+
+```bash
+curl "$DIBIBOX_URL/query" \
+  -H "Authorization: Bearer $DIBIBOX_KEY" -H "Content-Type: application/json" \
+  -d '{"sql": "SELECT id, title FROM posts WHERE draft = $draft", "params": {"draft": false}}'
+```
+
+```json
+{ "columns": ["id", "title"], "rows": [[1, "첫 글"]], "ms": 1.07 }
+```
+
+쓰기는 `/exec`입니다.
+
+```bash
+curl "$DIBIBOX_URL/exec" \
+  -H "Authorization: Bearer $DIBIBOX_KEY" -H "Content-Type: application/json" \
+  -d '{"sql": "INSERT INTO posts (title) VALUES ($title)", "params": {"title": "첫 글"}}'
+```
+
+```json
+{ "changes": 1, "lastInsertId": 1 }
+```
+
+함께 성공해야 하는 여러 문장은 `/batch`로 묶습니다. 하나라도 실패하면 전부 되돌립니다.
+
+```bash
+curl "$DIBIBOX_URL/batch" \
+  -H "Authorization: Bearer $DIBIBOX_KEY" -H "Content-Type: application/json" \
+  -d '{"statements": [
+    {"sql": "UPDATE posts SET draft = 1 WHERE id = $id", "params": {"id": 1}},
+    {"sql": "INSERT INTO posts (title) VALUES ($title)", "params": {"title": "둘째 글"}}
+  ]}'
+```
+
+```json
+{ "results": [{ "changes": 1, "lastInsertId": 0 }, { "changes": 1, "lastInsertId": 2 }] }
+```
+
+| 요청 | 본문 | 키 |
+| --- | --- | --- |
+| `POST /query` | `{sql, params}` | 읽기, 읽기 및 쓰기 |
+| `POST /exec` | `{sql, params}` | 읽기 및 쓰기 |
+| `POST /batch` | `{statements: [{sql, params}]}` | 읽기 및 쓰기 |
+| `POST /migrate` | `{sql}` ([마이그레이션](#마이그레이션)) | 읽기 및 쓰기 |
+| `GET /schema` | 없음 | 읽기, 읽기 및 쓰기 |
+
+- `rows`는 `columns` 순서의 배열입니다. 바이너리 값은 `{"$base64": "..."}`로 옵니다.
+- 오류는 `{"error": {"code": "SQL_ERROR", "message": "..."}}` 모양입니다.
+
 ## 테이블 관리
 
 데이터베이스의 "테이블" 탭에서 테이블을 만들고, "구조" 화면에서 열을 더하거나 이름을 바꾸거나 지웁니다. 테이블의 이름 변경과 삭제, 뷰 삭제도 여기에서 합니다.
