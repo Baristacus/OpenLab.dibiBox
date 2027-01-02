@@ -79,6 +79,7 @@ SQLite는 열의 타입, 순서, 제약을 바꾸려면 테이블을 다시 만�
 - 로그인은 `/auth/signup`, `/auth/login`, `/auth/recover`로 하고, 로그인한 사용자는 `/auth/password`(`{password, newPassword}`)와 `/auth/login-id`(`{password, login}`)로 비밀번호와 아이디를 바꾼다. `GET /auth/me`로 로그인을 확인한다. 접속 열쇠가 풀렸으면 `SESSION_EXPIRED`(다시 로그인), 비밀번호가 틀리면 `AUTH_FAILED`다.
 - 구조 API: `POST /structure`에 `{"tables": {"entries": {"columns": {"title": "TEXT NOT NULL"}, "links": {"folder_id": "folders"}}, "folders": {"columns": {"name": "TEXT"}}}, "dryRun": true}`를 보내 없는 테이블과 열만 만든다. 읽기 및 쓰기 API 키를 쓰고 로그인은 필요 없다. 관리 화면에서 "API로 구조 추가 허용"을 켜야 한다(`STRUCTURE_DISABLED`). `GET /structure`로 지금 구조를 먼저 확인한다.
 - 열 정의는 `TEXT`, `INTEGER`, `REAL`, `BLOB` 뒤에 `NOT NULL`, `UNIQUE`, `DEFAULT 상수`만 이 순서로 쓴다. `id`와 `user_id`는 적지 않는다. 있는 테이블에 더하는 열은 `UNIQUE`를 쓸 수 없고 `NOT NULL`이면 `DEFAULT`가 필요하다. 같은 이름에 정의가 다르면 `STRUCTURE_CONFLICT`다.
+- 암호 DB는 파일을 보관하지 않는다. 첨부 파일은 dibiBox 저장소의 `client/files.ts`로 암호화해 파일 저장소에 올리고, 돌려받은 열쇠와 원래 이름을 암호 DB에 저장한다. 암호화 코드를 새로 만들지 않는다.
 
 ## 제한
 

@@ -7,6 +7,7 @@
 | `dibibox.ts` | 기본 클라이언트(필수) | 없음                          |
 | `drizzle.ts` | Drizzle ORM 0.45      | `drizzle-orm`                 |
 | `prisma.ts`  | Prisma ORM 7          | `@prisma/driver-adapter-utils` |
+| `files.ts`   | 첨부 파일 암호화      | 없음                          |
 
 **API 키는 서버 코드에서만 씁니다.** 브라우저에 넣으면 누구나 데이터베이스를 읽고 바꿀 수 있어, 브라우저에서는 클라이언트가 만들어지지 않습니다.
 
@@ -53,6 +54,23 @@ await db.auth.logout();
 
 - `batch`는 일반 DB처럼 씁니다(`lastInsertId`는 없습니다). `migrate`는 쓸 수 없습니다.
 - Drizzle은 비운 열에 `null`을 보냅니다. `id`는 `text('id').primaryKey().$defaultFn(() => Bun.randomUUIDv7())`처럼 직접 만들고, `user_id`는 스키마에 넣지 않습니다.
+
+## 첨부 파일 암호화
+
+암호 DB는 파일을 보관하지 않습니다. `files.ts`로 파일을 암호화해 파일 저장소에 올리고, 돌려받은 열쇠와 원래 이름은 암호 DB에 저장합니다. API 키를 쓰지 않아 서버와 브라우저에서 모두 동작합니다.
+
+```ts
+import { decrypt, encrypt } from './files.ts';
+
+const { key, data } = await encrypt(file); // data를 S3 API로 올리고 key를 암호 DB에 저장합니다.
+const plain = await decrypt(downloaded, key); // 열쇠가 다르거나 파일이 바뀌었으면 오류를 던집니다.
+```
+
+- 큰 파일은 전체를 메모리에 올리지 않도록 `createEncryptor()`, `createDecryptor(key)`의 흐름을 `pipeThrough`로 씁니다. 암호화한 뒤의 크기는 `encryptedSize(원본 크기)`입니다.
+- 흐름으로 풀 때 잘린 파일은 끝에 가서야 오류가 납니다. 오류 없이 끝나기 전의 결과는 완성된 파일로 쓰지 마세요.
+- 암호화를 하는 곳에서는 평문이 보입니다. 서비스의 서버가 파일을 보지 않아야 하면 브라우저에서 암호화하세요.
+- 저장소의 객체 이름에는 원래 파일 이름 대신 무작위 값을 쓰세요. 이름과 크기는 암호화되지 않습니다.
+- 암호 DB의 행을 지워도 저장소의 파일은 남습니다. 함께 지워 주세요.
 
 ## Drizzle
 
