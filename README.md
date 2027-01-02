@@ -38,7 +38,7 @@ PocketBase나 Supabase가 인증까지 갖춘 백엔드라면, dibiBox는 데이
 - **암호 DB:** 값을 사용자마다 다른 열쇠로 잠급니다. 가입과 로그인을 dibiBox가 맡습니다.
 - **파일 저장소:** S3 호환 저장소를 내장하고, Garage도 연결합니다.
 - **백업:** 데이터베이스 하나나 서버 전체를 백업하고 되돌립니다.
-- **로그인:** 비밀번호와 패스키로 관리 화면에 들어갑니다.
+- **로그인:** 비밀번호나 OIDC(Pocket ID 등)로 관리 화면에 들어갑니다.
 
 ## 화면
 
@@ -95,7 +95,7 @@ https://git.baristacus.kr/Baristacus/OpenLab.dibiBox 의 INSTALL.md를 읽고 di
 | [데이터베이스, API, MCP](docs/database.md) | 테이블 관리, HTTP API, 마이그레이션, MCP 인증, 성능 |
 | [암호 DB](docs/vault.md) | 일반 DB와 다른 점, 구조 API, 로그인, 지켜 주는 범위 |
 | [파일 저장소](docs/storage.md) | dibiBox 저장소, 공개 읽기, Garage |
-| [백업, 로그인, 운영](docs/operations.md) | 데이터와 전체 백업, 비밀번호와 패스키, 알아 둘 점 |
+| [백업, 로그인, 운영](docs/operations.md) | 데이터와 전체 백업, 비밀번호와 OIDC 로그인, 알아 둘 점 |
 | [클라이언트](client/README.md) | TypeScript 클라이언트, Drizzle, Prisma, 첨부 파일 암호화 |
 
 ## 지원

@@ -120,7 +120,7 @@
 		</Dialog.Header>
 		<ul class="list-disc pl-4 text-muted-foreground">
 			<li>백업 뒤에 만들거나 바꾼 데이터베이스와 파일은 사라집니다.</li>
-			<li><strong class="text-destructive">백업 뒤에 폐기한 API 키가 다시 살아나고</strong>, 비밀번호와 패스키도 백업할 때의 것이 됩니다.</li>
+			<li><strong class="text-destructive">백업 뒤에 폐기한 API 키가 다시 살아나고</strong>, 비밀번호와 OIDC 연결도 백업할 때의 것이 됩니다.</li>
 			<li>모두 로그아웃됩니다. OAuth로 연결한 앱은 다시 허용해야 합니다.</li>
 			<li>복구하는 동안에는 모든 요청을 받지 않습니다.</li>
 			<li>지금 상태는 <code>before-restore</code> 백업으로 먼저 남깁니다.</li>

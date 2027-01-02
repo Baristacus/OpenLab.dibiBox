@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-	import { Fingerprint } from '@lucide/svelte';
+	import { KeyRound } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { withLoading } from '#lib/pending.svelte.js';
 	import { page } from '$app/state';
@@ -9,28 +8,15 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { passkeyMessage, postJson } from '#lib/passkey.js';
 
 	let { data, form } = $props();
-	let pending = $state(false);
-	let passkeyError = $state('');
 	let nameValid = $state(false);
-
-	async function loginWithPasskey() {
-		pending = true;
-		passkeyError = '';
-		// 로그인 뒤 돌아갈 곳(next)은 주소에 실려 있다.
-		const endpoint = `/login/passkey${page.url.search}`;
-		try {
-			const { options } = await postJson<{ options: PublicKeyCredentialRequestOptionsJSON }>(endpoint, {});
-			const response = await startAuthentication({ optionsJSON: options });
-			const { location } = await postJson<{ location: string }>(endpoint, { response });
-			window.location.assign(location);
-		} catch (error) {
-			passkeyError = passkeyMessage(error);
-			pending = false;
-		}
-	}
+	const oidcMessages: Record<string, string> = {
+		unknown: '이 dibiBox에 연결한 사용자가 아닙니다.',
+		failed: 'OIDC 로그인에 실패했습니다. 다시 시도하거나 비밀번호로 로그인하세요.',
+		unreachable: 'OIDC 서버에 연결하지 못했습니다. 비밀번호로 로그인하세요.'
+	};
+	const oidcError = $derived(oidcMessages[page.url.searchParams.get('oidc') ?? '']);
 </script>
 
 <svelte:head><title>{data.setup ? '처음 설정' : '로그인'} · dibiBox</title></svelte:head>
@@ -84,10 +70,11 @@
 			{#if form?.message}<p class="text-sm text-destructive" role="alert">{form.message}</p>{/if}
 			<Button type="submit" disabled={data.setup && !nameValid}>{data.setup ? '계정 만들기' : '로그인'}</Button>
 		</form>
-			{#if data.passkey}
+			{#if data.oidc}
 				<div class="mt-4 grid gap-2 border-t pt-4">
-					<Button variant="outline" disabled={pending} aria-busy={pending} onclick={loginWithPasskey}><Fingerprint />패스키로 로그인</Button>
-					{#if passkeyError}<p class="text-sm text-destructive" role="alert">{passkeyError}</p>{/if}
+					<!-- 로그인 뒤 돌아갈 곳(next)은 주소에 실려 있다. -->
+					<Button variant="outline" href="/login/oidc{page.url.search}" data-sveltekit-reload><KeyRound />OIDC로 로그인</Button>
+					{#if oidcError}<p class="text-sm text-destructive" role="alert">{oidcError}</p>{/if}
 				</div>
 			{/if}
 		</div>

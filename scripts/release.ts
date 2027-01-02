@@ -31,7 +31,7 @@ writeFileSync(join(out, 'README.md'), read('README.md').replaceAll(fontLicense, 
 /* 빌드에 섞여 들어가는 라이브러리의 출처와 라이선스. */
 const BUNDLED = [
 	...Object.keys(pkg.dependencies),
-	'@internationalized/date', '@lucide/svelte', '@scalar/api-reference', '@simplewebauthn/browser', '@sveltejs/adapter-bun',
+	'@internationalized/date', '@lucide/svelte', '@scalar/api-reference', '@sveltejs/adapter-bun',
 	'@sveltejs/kit', 'bits-ui', 'cn', 'shadcn-svelte', 'svelte', 'tailwind-variants', 'tailwindcss', 'tw-animate-css'
 ];
 // 명령줄 도구는 스타일 파일만 빌드에 들어가므로, 도구가 쓰는 라이브러리까지는 따라가지 않는다.

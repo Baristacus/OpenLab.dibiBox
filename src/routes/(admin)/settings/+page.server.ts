@@ -1,15 +1,16 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { attempt } from '#lib/server/auth/form.ts';
 import { changePassword, startSession, verifyLogin } from '#lib/server/auth/index.ts';
-import { listPasskeys, removePasskey, supportsPasskey } from '#lib/server/auth/passkeys.ts';
+import { getLink, redirectUri, removeLink, startLink } from '#lib/server/auth/oidc.ts';
+import { setStateCookie } from '#lib/server/auth/oidc-http.ts';
 import { allowDownload, createBackup, deleteBackup, listBackups, restoreBackup, uploadBackup } from '#lib/server/backup.ts';
 import { checkCondition } from '#lib/bench.js';
 import { benchHistory, benchStatus, clearBenchmarks, conditionHistory, startBenchmark, startCondition } from '#lib/server/bench.ts';
 import { bodyLimit } from '#lib/server/limit.ts';
 
 export const load = ({ locals, url }) => ({
-	supported: supportsPasskey(url),
-	passkeys: listPasskeys(locals.account!.id),
+	oidc: getLink(locals.account!.id),
+	oidcCallback: redirectUri(url),
 	backups: listBackups(),
 	maxUpload: bodyLimit(),
 	bench: benchStatus(),
@@ -36,13 +37,23 @@ export const actions = {
 		});
 		return 'changed' in result ? result : fail(result.status, { passwordMessage: result.data.message });
 	},
-	removePasskey: async ({ request, locals }) => {
-		const id = String((await request.formData()).get('id'));
-		const result = await attempt(() => {
-			removePasskey(locals.account!.id, id);
-			return { removed: true };
+	linkOidc: async ({ request, locals, cookies, url, getClientAddress }) => {
+		const data = await request.formData();
+		const field = (name: string) => String(data.get(name) ?? '');
+		const result = await attempt(async () => {
+			// 로그인 수단을 더하는 일이라 비밀번호를 다시 확인한다.
+			await verifyLogin(locals.account!.name, field('password'), getClientAddress());
+			return startLink(locals.account!, url, { issuer: field('issuer'), clientId: field('clientId'), clientSecret: field('clientSecret') });
 		});
-		return 'data' in result ? fail(result.status, { removeMessage: result.data.message }) : result;
+		if ('status' in result)
+			return fail(result.status, { oidcMessage: result.data.message, issuer: field('issuer'), clientId: field('clientId') });
+		setStateCookie(cookies, result.state, url);
+		// 밖으로 보내는 곳은 방금 확인한 OIDC 서버뿐이다.
+		redirect(303, result.location, { external: [new URL(result.location).origin] });
+	},
+	unlinkOidc: async ({ locals }) => {
+		removeLink(locals.account!.id);
+		return { unlinked: true };
 	},
 	bench: async ({ locals }) => {
 		// 약 30초가 걸려 요청이 끊길 수 있으므로, 시작만 하고 화면이 진행 상황을 다시 읽는다.

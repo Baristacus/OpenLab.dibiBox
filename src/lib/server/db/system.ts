@@ -174,7 +174,20 @@ export const MIGRATIONS: (string | ((db: Database) => void))[] = [
 	// 관리 화면에서 다시 볼 수 있게 API 키 원문을 암호화해 둔다. 인증은 해시로 한다. 전에 발급한 키는 비어 있다.
 	'ALTER TABLE api_keys ADD COLUMN key_sealed TEXT;',
 	// 데이터베이스 종류. 'vault'는 암호 DB다.
-	"ALTER TABLE databases ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal' CHECK (kind IN ('normal', 'vault'));"
+	"ALTER TABLE databases ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal' CHECK (kind IN ('normal', 'vault'));",
+	// OIDC 로그인 연결. 전에 만든 passkeys 표는 더 쓰지 않지만 지우지 않는다.
+	`
+	CREATE TABLE oidc_links (
+		account_id TEXT NOT NULL PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+		issuer TEXT NOT NULL,
+		client_id TEXT NOT NULL,
+		client_secret TEXT NOT NULL,
+		subject TEXT NOT NULL,
+		user_name TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		last_used_at INTEGER
+	);
+	`
 ];
 
 /** system.db의 새 행에 붙이는 ID(UUIDv7). 만든 순서대로 정렬된다. */

@@ -92,7 +92,7 @@ DIBIBOX_DATA_DIR=/절대/경로/dibibox-data
 | 선택 | 설정 | 알려 줄 것 |
 | --- | --- | --- |
 | 설치한 기기에서만 | 그대로 둡니다 | 다른 기기에서는 접속할 수 없습니다 |
-| 같은 네트워크 | `HOST=0.0.0.0`, `ORIGIN=http://<기기 IP>:30100` | 암호화되지 않으니 믿는 네트워크에서만 씁니다. 패스키는 쓸 수 없습니다. IP가 바뀌면 고쳐야 합니다 |
+| 같은 네트워크 | `HOST=0.0.0.0`, `ORIGIN=http://<기기 IP>:30100` | 암호화되지 않으니 믿는 네트워크에서만 씁니다. IP가 바뀌면 고쳐야 합니다 |
 | 도메인과 HTTPS | `ORIGIN=https://<도메인>`, `ADDRESS_HEADER=X-Forwarded-For`, `HOST`는 `127.0.0.1` | `docs/install.md`의 "HTTPS 붙이기"를 따릅니다. 도메인의 DNS와 공유기 설정은 사용자가 합니다 |
 
 부팅할 때 자동 실행을 골랐으면 `docs/install.md`의 systemd(Linux)나 launchd(macOS) 예시에서 `USER`와 경로를 실제 값으로 바꿔 등록합니다. 둘 다 `sudo`가 필요하니 파일 내용과 명령을 먼저 보여 줍니다. 아니라면 실행 방법(`cd ~/dibibox && bun ./build`, 끄기는 `Ctrl+C`)을 알려 줍니다.

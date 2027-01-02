@@ -2,11 +2,11 @@ import { redirect } from '@sveltejs/kit';
 import { createFirstAccount, hasAccount, startSession, verifyLogin } from '#lib/server/auth/index.ts';
 import { destination } from '#lib/server/auth/destination.ts';
 import { attempt } from '#lib/server/auth/form.ts';
-import { hasPasskey, supportsPasskey } from '#lib/server/auth/passkeys.ts';
+import { hasLink } from '#lib/server/auth/oidc.ts';
 
 export const load = ({ locals, url }) => {
 	if (locals.account) redirect(303, destination(url));
-	return { setup: !hasAccount(), passkey: supportsPasskey(url) && hasPasskey() };
+	return { setup: !hasAccount(), oidc: hasLink() };
 };
 
 export const actions = {

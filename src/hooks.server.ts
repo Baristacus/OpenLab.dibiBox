@@ -31,8 +31,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// localhost와 127.0.0.1은 브라우저에게 다른 출처라서, 설정한 주소 하나로 모아야 폼 전송이 된다.
 	const host = event.request.headers.get('host') ?? '';
 	const signedIn = route?.startsWith('/(admin)') || route === '/oauth/authorize';
-	// 로그인 화면과 패스키 로그인 주소는 로그인 전에도 연다.
-	const open = route === '/(admin)/login' || route === '/(admin)/login/passkey';
+	// 로그인 화면과 OIDC 로그인 주소는 로그인 전에도 연다.
+	const open = ['/(admin)/login', '/(admin)/login/oidc', '/(admin)/login/oidc/callback'].includes(route ?? '');
 	if (signedIn && event.url.hostname === '127.0.0.1' && host.startsWith('localhost:')) {
 		redirect(307, event.url.href);
 	}

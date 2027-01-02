@@ -232,7 +232,7 @@
 				</ul>
 				<h3 class={sub}>보안</h3>
 				<ul class={list}>
-					<li><a href="/settings" class="underline underline-offset-4">설정의 보안</a>에서 패스키를 등록하고 비밀번호를 바꿉니다. 패스키는 HTTPS 도메인이나 localhost에서만 됩니다.</li>
+					<li><a href="/settings" class="underline underline-offset-4">설정의 보안</a>에서 OIDC 로그인을 연결하고 비밀번호를 바꿉니다.</li>
 					<li>키는 앱마다 따로 발급하고, 필요 없는 키는 폐기합니다. 새어 나간 것 같으면 "재발급"합니다.</li>
 					<li>비밀번호를 바꿔도 API 키, S3 키, OAuth로 연결한 앱은 그대로입니다.</li>
 					<li>다른 기기에서 접속하려면 HTTPS를 앞에 두세요.</li>
@@ -263,7 +263,7 @@
 					['QUERY_TIMEOUT(408)이 납니다.', 'SQL이 제한 시간을 넘었습니다. 인덱스를 만들거나 LIMIT으로 나눠 읽으세요.'],
 					['결과가 너무 많다는 오류가 납니다.', '한 번에 10,000행까지 받습니다. LIMIT과 OFFSET으로 나눠 읽으세요.'],
 					['로그인이 잠겼습니다.', '5번 틀리면 10분 동안 막습니다. 잠시 뒤에 다시 시도하세요.'],
-					['패스키 버튼을 쓸 수 없습니다.', 'IP 주소로 접속하면 패스키를 쓸 수 없습니다. 도메인(HTTPS)이나 localhost로 접속하세요.'],
+					['OIDC 로그인이 되지 않습니다.', 'Callback URL이 지금 접속하는 주소와 같은지, dibiBox 서버에서 OIDC 서버에 접속되는지 확인하세요. 비밀번호 로그인은 계속 됩니다.'],
 					['MCP의 OAuth 로그인이 되지 않습니다.', '서버의 ORIGIN 설정이 밖에서 접속하는 HTTPS 주소와 같아야 합니다.']
 				] as [question, answer] (question)}
 					<details class="rounded-lg border px-3 py-2">
