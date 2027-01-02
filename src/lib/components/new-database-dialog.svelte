@@ -99,7 +99,7 @@
 				{#if custom}
 					<div class="grid gap-2">
 						<Label for="{uid}-login">마스터 아이디</Label>
-						<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="영문, 숫자 4자 이상" required />
+						<NameInput kind="login" id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" placeholder="영문, 숫자 4자 이상" required />
 					</div>
 					<div class="grid gap-2">
 						<Label for="{uid}-password">마스터 비밀번호</Label>

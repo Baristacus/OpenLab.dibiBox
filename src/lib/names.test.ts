@@ -25,3 +25,11 @@ describe('nameError', () => {
 		}
 	});
 });
+
+test('암호 DB의 아이디는 이메일을 받고 한글과 공백을 알린다', () => {
+	expect(nameError('login', 'Lee+shop@Example.com', true)).toBe('');
+	expect(nameError('login', '홍길동', false)).toContain('영문');
+	expect(nameError('login', 'a b', false)).toContain('공백');
+	expect(nameError('login', 'abc', false)).toBe('');
+	expect(nameError('login', 'abc', true)).toContain('4자');
+});

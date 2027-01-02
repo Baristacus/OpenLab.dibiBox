@@ -170,6 +170,13 @@ export const app = new Elysia({ prefix: '/api' })
 			isVault(request, params) ? vault.schema(request, params) : schema(auth(request, params).record),
 		docs('데이터베이스 구조')
 	)
+	.get('/:account/:database/structure', ({ request, params }) => vault.structure(request, params), docs('암호 DB: 지금 구조와 적용 기록'))
+	.post('/:account/:database/structure', ({ request, params, body }) => vault.applyStructure(request, params, body), {
+		detail: {
+			...docs('암호 DB: 없는 테이블과 열 더하기').detail,
+			requestBody: jsonBody({ tables: { type: 'object' }, dryRun: { type: 'boolean' } }, ['tables'])
+		}
+	})
 	.post('/:account/:database/auth/signup', ({ request, params, body }) => vault.signup(request, params, body), authDocs('가입', ['login', 'password']))
 	.post('/:account/:database/auth/login', ({ request, params, body }) => vault.login(request, params, body), authDocs('로그인', ['login', 'password']))
 	.post('/:account/:database/auth/logout', ({ request, params }) => vault.logout(request, params), userDocs('로그아웃'))

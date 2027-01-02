@@ -10,6 +10,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import NameInput from '#lib/components/name-input.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { withLoading } from '#lib/pending.svelte.js';
@@ -168,7 +169,7 @@
 			{:else}
 				<div class="grid gap-2">
 					<Label for="{uid}-login">마스터 아이디</Label>
-					<Input id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" required />
+					<NameInput kind="login" id="{uid}-login" name="login" autocomplete="off" autocapitalize="none" required />
 				</div>
 				<div class="grid gap-2">
 					<Label for="{uid}-password">마스터 비밀번호</Label>

@@ -8,7 +8,7 @@ import { issueKey, listKeys, reissueKey, revokeKey, type Permission } from '#lib
 import { bodyLimit } from '#lib/server/limit.ts';
 import { listGrants, revokeGrant } from '#lib/server/oauth/index.ts';
 
-import { changeTables, deleteUser, findUser, userCount, vaultTables, masterKeys, recoverMaster, type MasterKeyChange } from '#lib/server/vault/admin.ts';
+import { changeTables, deleteUser, findUser, userCount, vaultTables, masterKeys, recoverMaster, structureAllowed, allowStructure, type MasterKeyChange } from '#lib/server/vault/admin.ts';
 
 import { changeSql, type Change } from '#lib/table-sql.js';
 
@@ -48,6 +48,7 @@ export const load = async ({ locals, params, url }) => {
 		database: record,
 		vault,
 		userCount: vault ? await userCount(record) : 0,
+		structureAllowed: vault ? await structureAllowed(record) : false,
 		tables: tables.map((t) => ({ name: t.name, type: t.type, sql: t.sql, columns: t.columns })),
 		selected: selected?.name ?? null,
 		page,
@@ -110,6 +111,15 @@ export const actions = {
 					? { intent, id: text('id') }
 					: { intent: 'list' };
 		return attempt(() => masterKeys(record, text('login'), text('password'), change));
+	},
+	structureApi: async ({ request, locals, params }) => {
+		const record = find(locals.account!.id, params.name);
+		const allowed = (await request.formData()).get('allowed') === '1';
+		return attempt(async () => {
+			if (record.kind !== 'vault') throw new AppError(400, 'INVALID_REQUEST', '암호 DB에서만 쓸 수 있습니다.');
+			await allowStructure(record, allowed);
+			return {};
+		});
 	},
 	masterPassword: async ({ request, locals, params }) => {
 		const record = find(locals.account!.id, params.name);

@@ -15,11 +15,12 @@
 import { Database } from 'bun:sqlite';
 import { DatabaseSync, constants, type SQLInputValue } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { checkSql } from '../guard/index.ts';
 import { lookupHash, open, passwordKey, seal, secretKey } from './crypto.ts';
 import { VaultError } from './errors.ts';
 import { change, compile, createDisk, createSchema, quote, type Change, type Column, type Layout, type Schema, type TableSpec } from './schema.ts';
+import { plan, remember, toStructure } from './structure.ts';
 
 export { VaultError, type Change, type TableSpec };
 
@@ -405,11 +406,81 @@ export class Vault {
 	/** 관리자가 구조를 바꾼다. 하나라도 안 되면 모두 되돌린다. */
 	migrate(changes: Change[]) {
 		this.db.transaction(() => {
-			const schema = this.schema();
-			for (const step of changes) for (const sql of change(schema, step)) this.db.run(sql);
-			compile(schema);
-			this.db.query("UPDATE _meta SET value = ? WHERE key = 'schema'").run(JSON.stringify(schema));
+			const removed = this.removedNames();
+			this.applyChanges(changes);
+			for (const step of changes) remember(removed, step);
+			this.setMeta('removed', JSON.stringify([...removed]));
 		}).immediate();
+	}
+
+	/** 관리자가 API 키로 테이블과 열을 더하는 것을 켜고 끈다. 기본은 꺼짐. */
+	setStructureApi(allowed: boolean) {
+		this.setMeta('api_structure', allowed ? '1' : '0');
+	}
+
+	/** 지금 구조와 API 적용 여부, 적용 기록. */
+	structure() {
+		return {
+			allowed: this.meta('api_structure') === '1',
+			tables: toStructure(this.schema()),
+			history: JSON.parse(this.meta('structure_log') ?? '[]') as { at: number; changes: Change[] }[]
+		};
+	}
+
+	/**
+	 * 선언한 구조에서 없는 테이블과 열만 만든다. 바꾸기 직전의 파일은 keep에 남긴다.
+	 * dryRun이면 실제로 해 본 뒤 되돌린다.
+	 */
+	applyStructure(tables: unknown, dryRun: boolean, keep: string) {
+		const prepare = () => {
+			if (this.meta('api_structure') !== '1')
+				throw new VaultError('STRUCTURE_DISABLED', '관리 화면에서 "API로 구조 추가 허용"을 켜야 합니다.');
+			return plan(this.schema(), tables, this.removedNames());
+		};
+		const first = prepare();
+		if (!first.changes.length) return { ...first, applied: false };
+		const copy = `${keep}.tmp`;
+		if (!dryRun) {
+			rmSync(copy, { force: true });
+			this.db.query('VACUUM INTO ?').run(copy);
+			chmodSync(copy, 0o600);
+		}
+		const rollback = new Error('dryRun');
+		let done = first;
+		try {
+			this.db.transaction(() => {
+				// 비교와 적용을 한 트랜잭션에서 해, 서버 여럿이 함께 켜져도 한 번만 만든다.
+				done = prepare();
+				this.applyChanges(done.changes);
+				if (dryRun) throw rollback;
+				const history = [...this.structure().history, { at: this.now(), changes: done.changes }];
+				this.setMeta('structure_log', JSON.stringify(history.slice(-100)));
+			}).immediate();
+		} catch (error) {
+			if (!dryRun) rmSync(copy, { force: true });
+			if (error !== rollback) throw error;
+		}
+		if (!dryRun) renameSync(copy, keep);
+		return { ...done, applied: !dryRun };
+	}
+
+	private applyChanges(changes: Change[]) {
+		const schema = this.schema();
+		for (const step of changes) for (const sql of change(schema, step)) this.db.run(sql);
+		compile(schema);
+		this.db.query("UPDATE _meta SET value = ? WHERE key = 'schema'").run(JSON.stringify(schema));
+	}
+
+	private meta(key: string) {
+		return this.db.query<{ value: string }, [string]>('SELECT value FROM _meta WHERE key = ?').get(key)?.value;
+	}
+
+	private setMeta(key: string, value: string) {
+		this.db.query('INSERT OR REPLACE INTO _meta VALUES (?, ?)').run(key, value);
+	}
+
+	private removedNames() {
+		return new Set<string>(JSON.parse(this.meta('removed') ?? '[]'));
 	}
 
 	/** 사용자 키가 맞는지와 쓸 수 있는지 확인한다. */

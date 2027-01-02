@@ -28,6 +28,8 @@ await db.batch([{ sql: 'DELETE FROM tags' }, { sql: 'DELETE FROM posts' }]); // 
 
 ## 암호 DB
 
+테이블은 `db.applyStructure(구조, { dryRun })`로 만들 수 있고 `db.structure()`로 확인합니다. 없는 테이블과 열만 만듭니다. 관리 화면에서 허용해야 하며, 형식은 저장소 README의 "코드로 테이블 만들기"에 있습니다.
+
 DB 키(`dbx_rw_`)로 클라이언트를 만들고, 로그인해 받은 접속 열쇠로 `as()`를 부릅니다. 그 뒤의 `query`, `exec`는 그 사용자의 행만 다룹니다.
 
 ```ts

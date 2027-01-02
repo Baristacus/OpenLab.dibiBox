@@ -8,7 +8,7 @@ import { closeSystemDb, systemDb } from '../db/system.ts';
 import { backupDatabase, createDatabase, createVaultDatabase, deleteDatabase, filePath, restoreDatabase, type DbRecord } from '../db/databases.ts';
 import { issueKey } from '../keys/index.ts';
 import { createBackup, restoreBackup } from '../backup.ts';
-import { deleteUser, findUser, masterKeys, revealMasterKey, userCount, recoverMaster } from '../vault/admin.ts';
+import { deleteUser, findUser, masterKeys, revealMasterKey, userCount, recoverMaster, allowStructure, changeTables } from '../vault/admin.ts';
 import { asAppError } from '../vault/limit.ts';
 import { vaultRunner } from '../vault/runner.ts';
 import { readAuthorization } from '../oauth/authorize.ts';
@@ -309,6 +309,56 @@ describe('관리 화면의 MCP용 키', () => {
 		expect((await owner({ intent: 'revoke', id: renewed.userKeys[0].id })).userKeys).toEqual([]);
 		expect((await viaMcp(renewed.userKey!, select.body.sql, 'keys')).status).toBe(401);
 		await expect(owner({ intent: 'revoke', id: item.id })).rejects.toThrow('키를 찾을 수 없습니다');
+	});
+});
+
+describe('API로 구조 더하기', () => {
+	test('켠 DB에 읽기 및 쓰기 키로 없는 것만 만들고, 다시 보내도 같다', async () => {
+		const { record } = await createVaultDatabase(account, 'shape', [], 'owner', 'owner-pass1');
+		const dbKey = issueKey(record.id, 'site', 'rw');
+		const apply = (tables: object, dryRun = false, key = dbKey) => call('structure', key, { database: 'shape', body: { tables, dryRun } });
+		const v1 = {
+			items: { columns: { name: 'text  not null', code: 'TEXT UNIQUE' }, links: { group_id: 'groups' } },
+			groups: { columns: { title: 'TEXT' } }
+		};
+
+		expect((await apply(v1)).body.error.code).toBe('STRUCTURE_DISABLED');
+		await allowStructure(record, true);
+		expect((await apply(v1, false, issueKey(record.id, 'reader', 'ro'))).body.error.code).toBe('READ_ONLY_KEY');
+		const preview = await apply(v1, true);
+		expect([preview.body.applied, preview.body.changes.length]).toEqual([false, 3]);
+		expect((await call('schema', dbKey, { database: 'shape' })).body.tables).toEqual([]);
+
+		expect((await apply(v1)).body.applied).toBe(true);
+		expect((await apply(v1)).body).toMatchObject({ applied: false, changes: [] });
+		const now = (await call('structure', dbKey, { database: 'shape' })).body;
+		expect(now.tables.items).toEqual({ columns: { name: 'TEXT NOT NULL', code: 'TEXT UNIQUE' }, links: { group_id: 'groups' } });
+		expect(now.history).toHaveLength(1);
+
+		// 덜 선언한 파일은 남는 것을 둔다. 있는 테이블에는 열을 더한다.
+		expect((await apply({ items: { columns: { memo: "TEXT NOT NULL DEFAULT ''" } } })).body.changes).toHaveLength(1);
+		const session = (await call('auth/login', dbKey, { database: 'shape', body: { login: 'owner', password: 'owner-pass1' } })).body.token;
+		const added = await call('exec', dbKey, { database: 'shape', user: session, body: { sql: "INSERT INTO items (name) VALUES ('a') RETURNING memo" } });
+		expect(added.body.rows).toEqual([['']]);
+
+		for (const [tables, code] of [
+			[{ items: { columns: { name: 'TEXT' } } }, 'STRUCTURE_CONFLICT'],
+			[{ Items: { columns: {} } }, 'STRUCTURE_CONFLICT'],
+			[{ items: { columns: { x: 'TEXT, y TEXT' } } }, 'INVALID_SCHEMA'],
+			[{ items: { columns: { x: 'TEXT CHECK (0)' } } }, 'INVALID_SCHEMA'],
+			[{ items: { columns: { x: 'TEXT NOT NULL' } } }, 'INVALID_SCHEMA'],
+			[{ items: { columns: { x: 'TEXT UNIQUE' } } }, 'INVALID_SCHEMA'],
+			[{ items: { renamedFrom: 'old' } }, 'INVALID_SCHEMA'],
+			[{ other: { links: { a: 'nowhere' } } }, 'INVALID_SCHEMA'],
+			[Object.fromEntries(Array.from({ length: 99 }, (_, i) => [`t${i}`, {}])), 'INVALID_SCHEMA']
+		] as const) {
+			expect((await apply(tables)).body.error?.code).toBe(code);
+		}
+
+		// 관리 화면에서 지운 것은 옛 파일로도 다시 만들지 않는다.
+		await changeTables(record, JSON.stringify({ op: 'dropTable', table: 'items' }));
+		expect((await apply(v1)).body).toMatchObject({ applied: false, skipped: ['items'] });
+		expect((await apply({ tags: { links: { item_id: 'items' } } })).body).toMatchObject({ applied: true, skipped: ['tags.item_id'] });
 	});
 });
 

@@ -151,7 +151,7 @@
 
 		<Tabs.Content value="data">
 			{#if data.vault}
-				<VaultTables tables={data.vault} />
+				<VaultTables tables={data.vault} apiAllowed={data.structureAllowed} />
 			{:else if data.selected && data.view}
 				<div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
 					<nav aria-label="테이블" class="flex gap-1 overflow-x-auto rounded-2xl border bg-card p-2 shadow-xs lg:flex-col">
@@ -311,7 +311,7 @@
 				</form>
 			</section>
 			{#if data.migratedAt}
-				<section class={['flex flex-col gap-4 md:col-span-2', card]}>
+				<section class={['flex flex-col gap-4 md:col-span-2', data.vault && 'xl:col-span-6', card]}>
 					<div class="flex items-center gap-3">
 						<span class={[tile, 'bg-brand-navy text-white ring-1 ring-white/10']}><Undo2 class="size-5" /></span>
 						<h2 class="text-base font-bold">마이그레이션 되돌리기</h2>

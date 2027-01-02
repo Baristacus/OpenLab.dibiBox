@@ -9,12 +9,12 @@
 		check?: boolean;
 		/** 보낼 수 있는 이름인지 알려 준다. 만들기 버튼을 끄고 켜는 데 쓴다. */
 		valid?: boolean;
+		value?: string;
 	};
 
-	let { kind, check = true, valid = $bindable(false), ...rest }: Props = $props();
+	let { kind, check = true, valid = $bindable(false), value = $bindable(''), ...rest }: Props = $props();
 	const uid = $props.id();
 	let ref = $state<HTMLElement | null>(null);
-	let value = $state('');
 	let done = $state(false);
 	const message = $derived(check ? nameError(kind, value, done) : '');
 

@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import NameInput from '#lib/components/name-input.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { notify } from '#lib/toast.svelte.js';
 
@@ -103,7 +104,7 @@
 			{#if master}
 				<div class="grid gap-2">
 					<Label for="{uid}-login">마스터 아이디</Label>
-					<Input id="{uid}-login" autocomplete="off" autocapitalize="none" bind:value={login} required />
+					<NameInput kind="login" id="{uid}-login" autocomplete="off" autocapitalize="none" bind:value={login} required />
 				</div>
 			{/if}
 			<div class="grid gap-2">

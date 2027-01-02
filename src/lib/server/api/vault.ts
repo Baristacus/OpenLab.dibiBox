@@ -5,7 +5,7 @@
 import { AppError } from '../errors.ts';
 import { checkSql } from '../guard/index.ts';
 import { filePath, findDatabase, touchDatabase, type DbRecord } from '../db/databases.ts';
-import { parseStatement, type Statement } from '../db/engine.ts';
+import { parseStatement, type Statement, beforeMigratePath } from '../db/engine.ts';
 import { authenticate, type Permission } from '../keys/index.ts';
 import { limited, loginKey } from '../vault/limit.ts';
 import type { Auth } from '../vault/vault.ts';
@@ -198,6 +198,24 @@ export async function batch(request: Request, params: Address, body: unknown) {
 	const statements = (body as { statements?: unknown } | null)?.statements;
 	if (!Array.isArray(statements)) throw bad('statements(배열)가 필요합니다.');
 	return runBatch(record, auth, statements.map(parseStatement));
+}
+
+export async function structure(request: Request, params: Address) {
+	rejectUserKey(request);
+	const { record } = open(request, params);
+	const { tables, history } = await vaultRunner.call(filePath(record), 'structure');
+	return { tables, history };
+}
+
+/** 읽기 및 쓰기 API 키로 테이블과 열을 더한다. 로그인은 필요 없다. 데이터는 읽지 않는다. */
+export async function applyStructure(request: Request, params: Address, body: unknown) {
+	rejectUserKey(request);
+	const { record } = open(request, params, true);
+	const { tables, dryRun = false } = (body ?? {}) as { tables?: unknown; dryRun?: unknown };
+	if (!tables || typeof dryRun !== 'boolean') throw bad('tables(객체)가 필요하고 dryRun은 참/거짓입니다.');
+	const result = await vaultRunner.call(filePath(record), 'applyStructure', tables, dryRun, beforeMigratePath(record));
+	if (result.applied) touchDatabase(record, true);
+	return result;
 }
 
 export async function schema(request: Request, params: Address) {

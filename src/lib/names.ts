@@ -6,7 +6,7 @@ export const RESERVED_NAMES = new Set(['api', 'admin', 'backups', 'databases', '
 export const NAME = /^[a-z0-9]([a-z0-9-]{0,37}[a-z0-9])?$/;
 export const BUCKET_NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 
-export type NameKind = 'account' | 'database' | 'bucket';
+export type NameKind = 'account' | 'database' | 'bucket' | 'login';
 
 /**
  * 입력 중인 이름의 문제를 알려 준다. 문제가 없으면 빈 문자열이다.
@@ -15,6 +15,12 @@ export type NameKind = 'account' | 'database' | 'bucket';
  */
 export function nameError(kind: NameKind, name: string, done: boolean) {
 	if (!name) return '';
+	// 암호 DB의 아이디는 대소문자를 구분하지 않고 이메일도 쓴다. 규칙은 vault.ts의 checkLogin과 같다.
+	if (kind === 'login') {
+		if (/\s/.test(name)) return '공백은 쓸 수 없습니다.';
+		if (!/^[A-Za-z0-9_.@+-]*$/.test(name)) return '영문, 숫자, _ - . @ + 만 쓸 수 있습니다.';
+		return done && name.length < 4 ? '4자 이상이어야 합니다.' : '';
+	}
 	const bucket = kind === 'bucket';
 	if (/[A-Z]/.test(name)) return '대문자는 쓸 수 없습니다.';
 	if (/\s/.test(name)) return '공백은 쓸 수 없습니다.';

@@ -53,6 +53,12 @@ export function changeTables(record: DbRecord, raw: string) {
 	});
 }
 
+export const structureAllowed = (record: DbRecord) =>
+	asAppError(async () => (await vaultRunner.call(filePath(record), 'structure')).allowed);
+
+export const allowStructure = (record: DbRecord, allowed: boolean) =>
+	asAppError(() => vaultRunner.call(filePath(record), 'setStructureApi', allowed));
+
 /** 아이디와 비밀번호를 확인한 동안만 로그인해 일하고 바로 로그아웃한다. */
 function asUser<T>(record: DbRecord, login: string, password: string, work: (path: string, token: string) => Promise<T>) {
 	const path = filePath(record);

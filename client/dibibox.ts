@@ -71,6 +71,18 @@ export function toNamed(sql: string, values: unknown[]) {
 	return { sql: named, params };
 }
 
+/** 암호 DB의 선언 구조. { 테이블: { columns: { 열: 'TEXT NOT NULL' }, links: { 열: 가리키는 테이블 } } } */
+export type Structure = Record<string, { columns?: Record<string, string>; links?: Record<string, string> }>;
+
+export interface StructureResult {
+	/** 이번에 실제로 바꿨는지. 바꿀 것이 없거나 dryRun이면 false입니다. */
+	applied: boolean;
+	/** 만든(만들) 것 */
+	changes: Record<string, unknown>[];
+	/** 관리 화면에서 지웠거나 이름을 바꿔 만들지 않은 것 */
+	skipped: string[];
+}
+
 export interface UserKey {
 	id: string;
 	label: string;
@@ -97,6 +109,13 @@ export interface Client {
 	 * 암호 DB에서는 쓸 수 없습니다.
 	 */
 	migrate(sql: string): Promise<{ statements: number; changes: Record<'created' | 'altered' | 'dropped', { type: string; name: string }[]> }>;
+	/**
+	 * 암호 DB: 선언한 구조에서 없는 테이블과 열만 만듭니다. 삭제와 이름 변경은 하지 않습니다.
+	 * 관리 화면에서 "API로 구조 추가 허용"을 켜고 읽기 및 쓰기 키로 부릅니다. 같은 구조를 다시 보내도 됩니다.
+	 */
+	applyStructure(tables: Structure, options?: { dryRun?: boolean }): Promise<StructureResult>;
+	/** 암호 DB: 지금 구조와 API로 적용한 기록. */
+	structure(): Promise<{ tables: Structure; history: { at: number; changes: Record<string, unknown>[] }[] }>;
 	/** 암호 DB에서는 { name, columns } 목록입니다. */
 	schema(): Promise<{ tables: { name: string; type: string; sql: string }[] }>;
 	/** 암호 DB: 이 사용자로 실행하는 클라이언트. token은 auth.login이 준 접속 열쇠입니다. */
@@ -177,6 +196,8 @@ export function createClient({ url, key, user, fetch: send = fetch }: Options): 
 				'migrate',
 				{ sql }
 			),
+		applyStructure: (tables, { dryRun = false } = {}) => call<StructureResult>('structure', { tables, dryRun }),
+		structure: () => call('structure'),
 		schema: () => call('schema'),
 		as: (token) => createClient({ url, key, user: token, fetch: send }),
 		auth: {
